@@ -9,15 +9,19 @@ on:
         default: o1s
         type: choice
         options:
-          - o1s
+          - a52q
           - a52sxq
           - a53x
+          - a71
+          - a72q
           - a73xq
           - b0q
           - g0q
           - m52xq
+          - o1s
           - p3s
           - r0q
+          - r8q
           - r9s
           - t2s
 
@@ -48,26 +52,35 @@ jobs:
           set -euo pipefail
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
           sudo docker image prune --all --force || true
-          sudo docker builder prune -a || true
+          sudo docker builder prune --all --force || true
           sudo apt-get clean
           df -h
 
       - name: Set up build environment
         run: |
           set -euo pipefail
-          sudo dd if=/dev/zero of=/swapfile bs=1M count=8192
-          sudo chmod 600 /swapfile
-          sudo mkswap /swapfile
-          sudo swapon /swapfile
+
+          if sudo swapon --show=NAME --noheadings --raw | grep -Fxq /swapfile; then
+            echo "/swapfile is already active; keeping the existing swap file."
+          else
+            sudo rm -f /swapfile
+            sudo fallocate -l 8G /swapfile || \
+              sudo dd if=/dev/zero of=/swapfile bs=1M count=8192 status=progress
+            sudo chmod 600 /swapfile
+            sudo mkswap /swapfile
+            sudo swapon /swapfile
+          fi
           free -h
 
           sudo apt-get update
           sudo apt-get install -yq \
-            attr ccache clang ffmpeg libbrotli-dev libbz2-dev \
-            libgtest-dev libprotobuf-dev libunwind-dev libpcre2-dev \
-            libzstd-dev lld protobuf-compiler webp \
-            git curl wget unzip zip p7p-full jq build-essential \
-            linux-modules-extra-"$(uname -r)"
+            attr build-essential ccache clang cmake \
+            curl ffmpeg git jq lld lz4 \
+            libbrotli-dev libbz2-dev libgtest-dev libprotobuf-dev \
+            libpcre2-dev libunwind-dev libzstd-dev \
+            linux-modules-extra-"$(uname -r)" \
+            p7zip-full protobuf-compiler python3-pip python3-venv \
+            unzip webp wget zip
 
           sudo modprobe erofs || true
           sudo modprobe f2fs || true
@@ -83,16 +96,25 @@ jobs:
 
       - name: Configure signing keys
         shell: bash
+        env:
+          PLATFORM_KEY_PK8: ${{ secrets.PLATFORM_KEY_PK8 }}
+          PLATFORM_KEY_PEM: ${{ secrets.PLATFORM_KEY_PEM }}
         run: |
           set -euo pipefail
-          if [[ -n "${{ secrets.PLATFORM_KEY_PK8 }}" ]]; then
-            printf '%s' '${{ secrets.PLATFORM_KEY_PK8 }}' | base64 --decode > security/unica_platform.pk8
-          fi
-          if [[ -n "${{ secrets.PLATFORM_KEY_PEM }}" ]]; then
-            printf '%s' '${{ secrets.PLATFORM_KEY_PEM }}' | base64 --decode > security/unica_platform.x509.pem
+          umask 077
+
+          if [[ -n "$PLATFORM_KEY_PK8" && -n "$PLATFORM_KEY_PEM" ]]; then
+            printf '%s' "$PLATFORM_KEY_PK8" | base64 --decode > security/unica_platform.pk8
+            printf '%s' "$PLATFORM_KEY_PEM" | base64 --decode > security/unica_platform.x509.pem
+          elif [[ -z "$PLATFORM_KEY_PK8" && -z "$PLATFORM_KEY_PEM" ]]; then
+            echo "Signing-key secrets are not configured; continuing without custom signing keys."
+          else
+            echo "::error::Set both PLATFORM_KEY_PK8 and PLATFORM_KEY_PEM secrets, or leave both empty."
+            exit 1
           fi
 
       - name: Generate build config
+        shell: bash
         run: |
           set -euo pipefail
           source ./buildenv.sh "${{ inputs.device_target }}"

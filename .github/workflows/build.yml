@@ -6,7 +6,7 @@ on:
       device_target:
         description: 'Válaszd ki a célhardvert (Device Target)'
         required: true
-        default: 'r11q'
+        default: 'o1s'
         type: choice
         options:
           - 'r11q'

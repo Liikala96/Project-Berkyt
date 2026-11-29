@@ -161,12 +161,19 @@ jobs:
           source "$GITHUB_WORKSPACE/buildenv.sh" "${{ inputs.device_target }}"
           ./scripts/extract_fw.sh
 
-            - name: Upload decoded donor APKs and JARs
+      - name: Build ROM
+        run: |
+          set -eo pipefail
+          source "$GITHUB_WORKSPACE/buildenv.sh" "${{ inputs.device_target }}"
+          ./scripts/make_rom.sh
+
+      - name: Upload build output
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: decoded-donor-${{ inputs.device_target }}
+          name: Project-Berkyt-${{ inputs.device_target }}
           path: |
+            out/*.zip
             out/target/${{ inputs.device_target }}/apktool/system/**
             out/target/${{ inputs.device_target }}/apktool/system_ext/**
             out/target/${{ inputs.device_target }}/apktool/product/**

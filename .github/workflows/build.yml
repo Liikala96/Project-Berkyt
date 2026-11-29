@@ -126,7 +126,7 @@ jobs:
       - name: Generate build config
         shell: bash
         run: |
-          set -euo pipefail
+          set -eo pipefail
           source ./buildenv.sh "${{ inputs.device_target }}"
           sed -e "/Automatically/d" -e 's/"//g' "$OUT_DIR/config.sh" >> "$GITHUB_ENV"
           echo "$TOOLS_DIR/bin" >> "$GITHUB_PATH"
@@ -145,11 +145,4 @@ jobs:
 
       - name: Upload build output
         if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: Project-Berkyt-${{ inputs.device_target }}
-          path: |
-            out/*.zip
-            out/target/**/work_dir/**/*.log
-          if-no-files-found: warn
-          retention-days: 14
+        uses: actions/upload-artifact@v

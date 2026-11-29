@@ -128,21 +128,52 @@ jobs:
         run: |
           set -eo pipefail
           source ./buildenv.sh "${{ inputs.device_target }}"
+
+          {
+            echo "SRC_DIR=$SRC_DIR"
+            echo "OUT_DIR=$OUT_DIR"
+            echo "ODIN_DIR=$ODIN_DIR"
+            echo "FW_DIR=$FW_DIR"
+            echo "TOOLS_DIR=$TOOLS_DIR"
+            echo "APKTOOL_DIR=$APKTOOL_DIR"
+            echo "WORK_DIR=$WORK_DIR"
+            echo "TMP_DIR=$TMP_DIR"
+          } >> "$GITHUB_ENV"
+
           sed -e "/Automatically/d" -e 's/"//g' "$OUT_DIR/config.sh" >> "$GITHUB_ENV"
           echo "$TOOLS_DIR/bin" >> "$GITHUB_PATH"
 
       - name: Build dependencies
-        run: ./scripts/build_dependencies.sh
+        run: |
+          set -eo pipefail
+          source "$GITHUB_WORKSPACE/buildenv.sh" "${{ inputs.device_target }}"
+          ./scripts/build_dependencies.sh
 
       - name: Download firmware
-        run: ./scripts/download_fw.sh
+        run: |
+          set -eo pipefail
+          source "$GITHUB_WORKSPACE/buildenv.sh" "${{ inputs.device_target }}"
+          ./scripts/download_fw.sh
 
       - name: Extract firmware
-        run: ./scripts/extract_fw.sh
+        run: |
+          set -eo pipefail
+          source "$GITHUB_WORKSPACE/buildenv.sh" "${{ inputs.device_target }}"
+          ./scripts/extract_fw.sh
 
       - name: Build ROM
-        run: ./scripts/make_rom.sh
+        run: |
+          set -eo pipefail
+          source "$GITHUB_WORKSPACE/buildenv.sh" "${{ inputs.device_target }}"
+          ./scripts/make_rom.sh
 
       - name: Upload build output
         if: always()
         uses: actions/upload-artifact@v4
+        with:
+          name: Project-Berkyt-${{ inputs.device_target }}
+          path: |
+            out/*.zip
+            out/target/**/work_dir/**/*.log
+          if-no-files-found: warn
+          retention-days: 14

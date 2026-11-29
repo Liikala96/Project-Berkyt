@@ -76,11 +76,11 @@ jobs:
           sudo apt-get update || true
 
           for pkg in \
-            ccache clang ffmpeg libbrotli-dev libbz2-dev \
+            attr ccache clang ffmpeg libbrotli-dev libbz2-dev \
             libgtest-dev libprotobuf-dev libunwind-dev libpcre2-dev \
             libzstd-dev zlib1g-dev lld protobuf-compiler webp \
             git curl wget unzip zip p7zip-full python3 jq build-essential; do
-            DEBIAN_FRONTEND=noninteractive sudo apt-get install -yq "$pkg" || echo "Kihagyva (nem elérhető APT-ben): $pkg"
+            DEBIAN_FRONTEND=noninteractive sudo apt-get install -yq "$pkg" \vert{}\vert{} echo "Kihagyva (nem elérhető APT-ben): $pkg"
           done
 
           DEBIAN_FRONTEND=noninteractive sudo apt-get install -yq \
@@ -131,45 +131,4 @@ jobs:
             chmod +x ./make.sh
             ./make.sh "$TARGET_DEVICE"
           else
-            echo "Nem található make_rom.sh vagy make.sh"
-            ls -la
-            exit 1
-          fi
-
-      - name: Donor framework fájlok kimentése
-        if: always()
-        env:
-          TARGET_DEVICE: ${{ inputs.device_target || 'o1s' }}
-        run: |
-          cd "$GITHUB_WORKSPACE"
-          export SRC_DIR="$GITHUB_WORKSPACE"
-          set +u
-          [ -f ./buildenv.sh ] && source ./buildenv.sh "$TARGET_DEVICE" >/dev/null 2>&1
-          set +e
-
-          OUT="$GITHUB_WORKSPACE/donor_framework"
-          mkdir -p "$OUT"
-          if [ -n "${FW_DIR:-}" ] && [ -d "$FW_DIR" ]; then
-            find "$FW_DIR" -path "*${DONOR_MODEL}*" -path "*/system/framework/*" \
-              \( -name "framework.jar" -o -name "services.jar" -o -name "framework-res.apk" \) \
-              -exec cp --parents {} "$OUT/" \;
-          fi
-          find "$OUT" -type f 2>/dev/null || true
-
-      - name: Donor framework artifact feltöltése
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: donor-framework-${{ inputs.device_target || 'o1s' }}-${{ github.run_number }}
-          path: donor_framework/
-          retention-days: 1
-          if-no-files-found: ignore
-
-      - name: Upload Flashable ROM Zip
-        env:
-          TARGET_DEVICE: ${{ inputs.device_target || 'o1s' }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: UN1CA-${{ env.TARGET_DEVICE }}-ROM
-          path: out/*.zip
-          if-no-files-found: error
+            echo "Nem található

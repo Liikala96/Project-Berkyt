@@ -73,14 +73,24 @@ jobs:
           free -h
 
           sudo apt-get update
-          sudo apt-get install -yq \
-            attr build-essential ccache clang cmake \
-            curl ffmpeg git jq lld lz4 \
-            libbrotli-dev libbz2-dev libgtest-dev libprotobuf-dev \
-            libpcre2-dev libunwind-dev libzstd-dev \
-            linux-modules-extra-"$(uname -r)" \
-            p7zip-full protobuf-compiler python3-pip python3-venv \
+
+          packages=(
+            attr build-essential ccache clang cmake
+            curl ffmpeg git jq lld lz4
+            libbrotli-dev libbz2-dev libgtest-dev libprotobuf-dev
+            libpcre2-dev libunwind-dev libzstd-dev
+            p7zip-full protobuf-compiler python3-pip python3-venv
             unzip webp wget zip
+          )
+
+          kernel_modules_package="linux-modules-extra-$(uname -r)"
+          if apt-cache show "$kernel_modules_package" >/dev/null 2>&1; then
+            packages+=("$kernel_modules_package")
+          else
+            echo "::warning::Package $kernel_modules_package is unavailable; continuing without it."
+          fi
+
+          sudo apt-get install -yq "${packages[@]}"
 
           sudo modprobe erofs || true
           sudo modprobe f2fs || true

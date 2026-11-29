@@ -60,25 +60,18 @@ jobs:
         with:
           retain: 'compiler_cmake'
 
-      - name: Swap és csomagok
+      - name: Install build packages
         run: |
           set -euo pipefail
-          sudo swapoff -a || true
-          sudo dd if=/dev/zero of=/swapfile bs=1M count=8192
-          sudo chmod 600 /swapfile
-          sudo mkswap /swapfile
-          sudo swapon /swapfile
-          sudo free -h
-
+          sudo add-apt-repository -y universe || true
           sudo apt-get update
-          DEBIAN_FRONTEND=noninteractive sudo apt-get install -yq --no-install-recommends \
-            attr ccache clang ffmpeg \
-            libbrotli-dev libbz2-dev libzstd-dev zlib1g-dev \
-            libgtest-dev libprotobuf-dev libunwind-dev libpcre2-dev \
-            lld protobuf-compiler webp erofs-utils f2fs-tools
-
           DEBIAN_FRONTEND=noninteractive sudo apt-get install -yq \
-            "linux-modules-extra-$(uname -r)" || echo "WARN: linux-modules-extra nem telepíthető"
+            attr ccache clang ffmpeg libbrotli-dev libbz2-dev \
+            libgtest-dev libprotobuf-dev libunwind-dev libpcre2-dev \
+            libzstd-dev zlib1g-dev lld protobuf-compiler webp \
+            erofs-utils f2fs-tools android-sdk-libsparse-utils
+          DEBIAN_FRONTEND=noninteractive sudo apt-get install -yq \
+            "linux-modules-extra-$(uname -r)" || true
 
           sudo modprobe erofs || true
           sudo modprobe f2fs || true

@@ -16,7 +16,7 @@
 </p>
 
 # What is Project Berkyt?
-Project Berkyt is a work-in-progress custom firmware for the Samsung Galaxy S21 5G (SM-G991B/SM-G991N), bringing the OneUI 8.5 experience  ported from the Galaxy S24+ to the samsung galaxy s21 family.
+Project Berkyt is a work-in-progress custom firmware for the Samsung Galaxy S21 5G (SM-G991B/SM-G991N), bringing the OneUI 9.0 experience  ported from the Galaxy S24+ to the samsung galaxy s21 family.
 The base is sourced from Samsung's S926B firmware on the latest security patch, fully deknoxed and optimized, with the complete Galaxy AI (S26 AI) suite and S26 sounds and ringtones. The base firmware is updated frequently, so expect regular patch-level updates to follow.
 Any form of contribution, suggestion, bug report or feature request for the project is welcome.
 

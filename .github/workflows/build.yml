@@ -1,0 +1,61 @@
+name: Build Project-Berkyt
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_device:
+        description: "Target device codename (pl. p3s / o1s / t2s)"
+        required: true
+        default: "os1"
+      clean_build:
+        description: "Clean out/ directory before building"
+        required: false
+        default: "false"
+        type: choice
+        options:
+          - "false"
+          - "true"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            git curl wget unzip zip p7zip-full python3 jq \
+            android-sdk-libsparse-utils simg2img img2simg
+
+      - name: Setup build environment & run script
+        env:
+          TARGET_DEVICE: ${{ inputs.target_device }}
+          CLEAN_BUILD: ${{ inputs.clean_build }}
+        run: |
+          set -euo pipefail
+          if [ "$CLEAN_BUILD" = "true" ]; then
+            rm -rf out work
+          fi
+          # Itt hívd meg a Project-Berkyt repó tényleges belépő scriptjét / Makefile-ját,
+          # például: ./build.sh "$TARGET_DEVICE" vagy make ...
+          ls -la
+
+      - name: Upload build artifacts
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: project-berkyt-${{ inputs.target_device }}-${{ github.run_number }}
+          path: |
+            out/*.zip
+            out/*.tar*
+            out/*.img
+          if-no-files-found: ignore

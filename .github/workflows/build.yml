@@ -75,8 +75,6 @@ jobs:
           fi
           sudo apt-get update || true
 
-          # Csak a ténylegesen elérhető rendszer- és fordítócsomagokat kérjük le,
-          # a repóban lévő erofs-utils / f2fs_utils / android-tools miatt nem állunk le hiányzó APT jelöltre
           for pkg in \
             ccache clang ffmpeg libbrotli-dev libbz2-dev \
             libgtest-dev libprotobuf-dev libunwind-dev libpcre2-dev \
@@ -107,10 +105,17 @@ jobs:
         env:
           TARGET_DEVICE: ${{ inputs.device_target || 'o1s' }}
         run: |
-          set -euo pipefail
+          cd "$GITHUB_WORKSPACE"
+          export SRC_DIR="$GITHUB_WORKSPACE"
+
+          set +u
           if [ -f ./buildenv.sh ]; then
-            source ./buildenv.sh "$TARGET_DEVICE" || true
+            source ./buildenv.sh "$TARGET_DEVICE"
           fi
+          set -euo pipefail
+
+          export SRC_DIR="${SRC_DIR:-$GITHUB_WORKSPACE}"
+
           if [ -f ./scripts/build_dependencies.sh ]; then
             ./scripts/build_dependencies.sh
           fi
@@ -130,6 +135,35 @@ jobs:
             ls -la
             exit 1
           fi
+
+      - name: Donor framework fájlok kimentése
+        if: always()
+        env:
+          TARGET_DEVICE: ${{ inputs.device_target || 'o1s' }}
+        run: |
+          cd "$GITHUB_WORKSPACE"
+          export SRC_DIR="$GITHUB_WORKSPACE"
+          set +u
+          [ -f ./buildenv.sh ] && source ./buildenv.sh "$TARGET_DEVICE" >/dev/null 2>&1
+          set +e
+
+          OUT="$GITHUB_WORKSPACE/donor_framework"
+          mkdir -p "$OUT"
+          if [ -n "${FW_DIR:-}" ] && [ -d "$FW_DIR" ]; then
+            find "$FW_DIR" -path "*${DONOR_MODEL}*" -path "*/system/framework/*" \
+              \( -name "framework.jar" -o -name "services.jar" -o -name "framework-res.apk" \) \
+              -exec cp --parents {} "$OUT/" \;
+          fi
+          find "$OUT" -type f 2>/dev/null || true
+
+      - name: Donor framework artifact feltöltése
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: donor-framework-${{ inputs.device_target || 'o1s' }}-${{ github.run_number }}
+          path: donor_framework/
+          retention-days: 1
+          if-no-files-found: ignore
 
       - name: Upload Flashable ROM Zip
         env:

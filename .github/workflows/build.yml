@@ -75,12 +75,37 @@ jobs:
           fi
           sudo apt-get update || true
 
-          for pkg in \
-            attr ccache clang ffmpeg libbrotli-dev libbz2-dev \
-            libgtest-dev libprotobuf-dev libunwind-dev libpcre2-dev \
-            libzstd-dev zlib1g-dev lld protobuf-compiler webp \
-            git curl wget unzip zip p7zip-full python3 jq build-essential; do
-            DEBIAN_FRONTEND=noninteractive sudo apt-get install -yq "$pkg" \vert{}\vert{} echo "Kihagyva (nem elérhető APT-ben): $pkg"
+          packages=(
+            attr
+            ccache
+            clang
+            ffmpeg
+            libbrotli-dev
+            libbz2-dev
+            libgtest-dev
+            libprotobuf-dev
+            libunwind-dev
+            libpcre2-dev
+            libzstd-dev
+            zlib1g-dev
+            lld
+            protobuf-compiler
+            webp
+            git
+            curl
+            wget
+            unzip
+            zip
+            p7zip-full
+            python3
+            jq
+            build-essential
+          )
+
+          for pkg in "${packages[@]}"; do
+            if ! DEBIAN_FRONTEND=noninteractive sudo apt-get install -yq "$pkg"; then
+              echo "APT csomag nem elérhető, kihagyva: $pkg"
+            fi
           done
 
           DEBIAN_FRONTEND=noninteractive sudo apt-get install -yq \
@@ -97,38 +122,4 @@ jobs:
       - name: Set up JDK 17
         uses: actions/setup-java@v5
         with:
-          distribution: 'temurin'
-          java-version: '17'
-          cache: 'gradle'
-
-      - name: Run build
-        env:
-          TARGET_DEVICE: ${{ inputs.device_target || 'o1s' }}
-        run: |
-          cd "$GITHUB_WORKSPACE"
-          export SRC_DIR="$GITHUB_WORKSPACE"
-
-          set +u
-          if [ -f ./buildenv.sh ]; then
-            source ./buildenv.sh "$TARGET_DEVICE"
-          fi
-          set -euo pipefail
-
-          export SRC_DIR="${SRC_DIR:-$GITHUB_WORKSPACE}"
-
-          if [ -f ./scripts/build_dependencies.sh ]; then
-            ./scripts/build_dependencies.sh
-          fi
-          if [ -f ./scripts/download_fw.sh ]; then
-            ./scripts/download_fw.sh
-          fi
-          if [ -f ./scripts/extract_fw.sh ]; then
-            ./scripts/extract_fw.sh
-          fi
-          if [ -f ./scripts/make_rom.sh ]; then
-            ./scripts/make_rom.sh
-          elif [ -f ./make.sh ]; then
-            chmod +x ./make.sh
-            ./make.sh "$TARGET_DEVICE"
-          else
-            echo "Nem található
+          distribution: 'temurin

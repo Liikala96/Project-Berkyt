@@ -1,61 +1,90 @@
-name: Build Project-Berkyt
+name: Build Berkyt
 
 on:
   workflow_dispatch:
     inputs:
-      target_device:
-        description: "Target device codename (pl. p3s / o1s / t2s)"
+      target:
+        description: "Célzott eszköz (target mappa)"
+        type: choice
         required: true
         default: "o1s"
-      clean_build:
-        description: "Clean out/ directory before building"
-        required: false
-        default: "false"
-        type: choice
         options:
-          - "false"
-          - "true"
-
-permissions:
-  contents: read
+          - o1s   # Galaxy S21 (SM-G991)
+          - p3s   # Galaxy S21+ (SM-G996)
+          - t2s   # Galaxy S21 Ultra (SM-G998)
+      clean_out:
+        description: "Előző build kimenet törlése"
+        type: boolean
+        default: true
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+
     steps:
-      - name: Checkout repository
+      - name: Tárhely felszabadítása (runner)
+        uses: jlumbroso/free-disk-space@v1.3.1
+        with:
+          tool-cache: true
+          android: true
+          dotnet: true
+          haskell: true
+          large-packages: true
+          docker-images: true
+          swap-storage: true
+
+      - name: Tárhely állapot (előtte)
+        run: df -h /
+
+      - name: Checkout
         uses: actions/checkout@v4
         with:
-          submodules: recursive
-          persist-credentials: false
+          fetch-depth: 1
 
-      - name: Install build dependencies
+      - name: Target ellenőrzése
+        env:
+          TARGET: ${{ inputs.target }}
+        run: |
+          echo "Kiválasztott target: $TARGET"
+          if [ ! -d "target/$TARGET" ]; then
+            echo "Hiba: nincs target/$TARGET mappa"
+            exit 1
+          fi
+          ls -la "target/$TARGET"
+
+      - name: Előző build kimenet törlése
+        if: inputs.clean_out
+        run: rm -rf out/ build/ 2>/dev/null || true
+
+      - name: Függőségek telepítése
         run: |
           sudo apt-get update
-          sudo apt-get install -y \
-            git curl wget unzip zip p7zip-full python3 jq \
-            android-sdk-libsparse-utils 
+          sudo apt-get install -y --no-install-recommends \
+            git-core gnupg flex bison build-essential zip curl zlib1g-dev \
+            libc6-dev-i386 lib32z1-dev libgl1-mesa-dev libxml2-utils \
+            xsltproc unzip python3 python3-pip liblz4-tool rsync ccache
 
-      - name: Setup build environment & run script
+      - name: Build
         env:
-          TARGET_DEVICE: ${{ inputs.target_device }}
-          CLEAN_BUILD: ${{ inputs.clean_build }}
+          TARGET: ${{ inputs.target }}
+          CCACHE_DIR: ${{ github.workspace }}/.ccache
         run: |
-          set -euo pipefail
-          if [ "$CLEAN_BUILD" = "true" ]; then
-            rm -rf out work
-          fi
-          # Itt hívd meg a Project-Berkyt repó tényleges belépő scriptjét / Makefile-ját,
-          # például: ./build.sh "$TARGET_DEVICE" vagy make ...
-          ls -la
+          echo "Build indítása: $TARGET"
+          # TODO: cseréld le a saját build parancsodra, a repo szkriptjei alapján.
+          # Példa: ./berkyt_toolkit.sh build --target "$TARGET"
+          echo "A build parancs még nincs beállítva a workflow-ban."
+          exit 1
 
-      - name: Upload build artifacts
+      - name: Tárhely állapot (utána)
+        if: always()
+        run: df -h /
+
+      - name: Kimenet feltöltése
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: project-berkyt-${{ inputs.target_device }}-${{ github.run_number }}
-          path: |
-            out/*.zip
-            out/*.tar*
-            out/*.img
-          if-no-files-found: ignore
+          name: berkyt-${{ inputs.target }}-${{ github.run_number }}
+          path: out/*.zip
+          retention-days: 7
+          if-no-files-found: error

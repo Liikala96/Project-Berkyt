@@ -6,7 +6,7 @@ on:
       target_device:
         description: "Target device codename (pl. p3s / o1s / t2s)"
         required: true
-        default: "os1"
+        default: "o1s"
       clean_build:
         description: "Clean out/ directory before building"
         required: false

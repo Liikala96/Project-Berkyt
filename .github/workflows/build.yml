@@ -34,7 +34,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y \
             git curl wget unzip zip p7zip-full python3 jq \
-            android-sdk-libsparse-utils simg2img img2simg
+            android-sdk-libsparse-utils 
 
       - name: Setup build environment & run script
         env:

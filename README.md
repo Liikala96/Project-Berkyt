@@ -7,7 +7,7 @@
   <a href="https://github.com/Yacinegti-DZ/Project-Berkyt/stargazers"><img loading="lazy" src="https://img.shields.io/github/stars/Yacinegti-DZ/Project-Berkyt?style=for-the-badge"/></a>
 </p>
 </p>
-<p align="center">Project Berkyt is a work-in-progress custom firmware for the Samsung Galaxy S21 5G, bringing OneUI 8.5 ported from the Galaxy S24+.</p>
+<p align="center">Project Berkyt is a work-in-progress custom firmware for the Samsung Galaxy S21 5G, bringing OneUI 9.0 ported from the Galaxy S24+.</p>
 
 <p align="center">
   <a href="https://t.me/project_berkyt">💬 Telegram</a>

@@ -9,11 +9,23 @@ on:
         required: true
         default: "o1s"
         options:
-          - o1s   # Galaxy S21 (SM-G991)
-          - p3s   # Galaxy S21+ (SM-G996)
-          - t2s   # Galaxy S21 Ultra (SM-G998)
+          - a52q
+          - a52sxq
+          - a53x
+          - a71
+          - a72q
+          - a73xq
+          - b0q
+          - g0q
+          - m52xq
+          - o1s
+          - p3s
+          - r0q
+          - r8q
+          - r9s
+          - t2s
       clean_out:
-        description: "Előző build kimenet törlése"
+        description: "Előző build kimenet (work_dir, tmp, apktool) törlése"
         type: boolean
         default: true
 
@@ -21,6 +33,9 @@ jobs:
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 360
+    defaults:
+      run:
+        shell: bash
 
     steps:
       - name: Tárhely felszabadítása (runner)
@@ -42,20 +57,8 @@ jobs:
         with:
           fetch-depth: 1
 
-      - name: Target ellenőrzése
-        env:
-          TARGET: ${{ inputs.target }}
-        run: |
-          echo "Kiválasztott target: $TARGET"
-          if [ ! -d "target/$TARGET" ]; then
-            echo "Hiba: nincs target/$TARGET mappa"
-            exit 1
-          fi
-          ls -la "target/$TARGET"
-
-      - name: Előző build kimenet törlése
-        if: inputs.clean_out
-        run: rm -rf out/ build/ 2>/dev/null || true
+      - name: Projekt útvonal összekötése
+        run: ln -sfn "$GITHUB_WORKSPACE" "$HOME/Project-Berkyt"
 
       - name: Függőségek telepítése
         run: |
@@ -63,28 +66,81 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             git-core gnupg flex bison build-essential zip curl zlib1g-dev \
             libc6-dev-i386 lib32z1-dev libgl1-mesa-dev libxml2-utils \
-            xsltproc unzip python3 python3-pip liblz4-tool rsync ccache
+            xsltproc unzip python3 python3-pip liblz4-tool rsync ccache \
+            lz4 android-sdk-libsparse-utils
+
+      - name: Env betöltése és scriptlista
+        env:
+          TARGET: ${{ inputs.target }}
+        run: |
+          set -eo pipefail
+          cd "$GITHUB_WORKSPACE"
+          source buildenv.sh "$TARGET"
+          echo "SRC_DIR=$SRC_DIR"
+          echo "OUT_DIR=$OUT_DIR"
+          echo "WORK_DIR=$WORK_DIR"
+          echo "--- elérhető scriptek ---"
+          ls -1 "$SRC_DIR/scripts"
+
+      - name: Előző build kimenet törlése
+        if: inputs.clean_out
+        env:
+          TARGET: ${{ inputs.target }}
+        run: |
+          set -eo pipefail
+          cd "$GITHUB_WORKSPACE"
+          source buildenv.sh "$TARGET"
+          # Szándékosan NEM töröljük a $FW_DIR-t (donor/stock firmware)
+          rm -rf "$WORK_DIR" "$TMP_DIR" "$APKTOOL_DIR"
+
+      - name: Donor és stock firmware letöltése
+        env:
+          TARGET: ${{ inputs.target }}
+        run: |
+          set -eo pipefail
+          cd "$GITHUB_WORKSPACE"
+          source buildenv.sh "$TARGET"
+          # TODO: a letöltő script neve a scripts/ listából (lásd előző lépés log)
+          # Példa: run_cmd <letolto_script_neve> <argumentumok>
+          echo "A firmware-letöltés parancsa még nincs beállítva."
+          exit 1
 
       - name: Build
         env:
           TARGET: ${{ inputs.target }}
           CCACHE_DIR: ${{ github.workspace }}/.ccache
         run: |
-          echo "Build indítása: $TARGET"
-          # TODO: cseréld le a saját build parancsodra, a repo szkriptjei alapján.
-          # Példa: ./berkyt_toolkit.sh build --target "$TARGET"
-          echo "A build parancs még nincs beállítva a workflow-ban."
+          set -eo pipefail
+          cd "$GITHUB_WORKSPACE"
+          source buildenv.sh "$TARGET"
+          # TODO: a build script neve a scripts/ listából
+          # Példa: run_cmd <build_script_neve> <argumentumok>
+          echo "A build parancs még nincs beállítva."
           exit 1
 
-      - name: Tárhely állapot (utána)
+      - name: Logok és tárhely állapot
         if: always()
-        run: df -h /
+        env:
+          TARGET: ${{ inputs.target }}
+        run: |
+          df -h /
+          mkdir -p logs
+          find "$GITHUB_WORKSPACE/out/target/$TARGET" -maxdepth 1 -name "*.log" -exec cp {} logs/ \; 2>/dev/null || true
+
+      - name: Logok feltöltése
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: logs-${{ inputs.target }}-${{ github.run_number }}
+          path: logs/
+          retention-days: 7
+          if-no-files-found: ignore
 
       - name: Kimenet feltöltése
         if: success()
         uses: actions/upload-artifact@v4
         with:
           name: berkyt-${{ inputs.target }}-${{ github.run_number }}
-          path: out/*.zip
+          path: out/target/${{ inputs.target }}/*.zip
           retention-days: 7
           if-no-files-found: error

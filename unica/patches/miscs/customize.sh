@@ -14,9 +14,13 @@ SMALI_PATCH "system" "system/framework/framework.jar" \
 
 # Disable RescueParty
 SMALI_PATCH "system" "system/framework/services.jar" \
-    "smali/com/android/server/SecRescueParty.smali" "return" \
-    '-$$Nest$smisDisabled()Z' \
-    'true'
+    "smali/com/android/server/SecRescueParty\$SecRescuePartyObserver.smali" "return" \
+    'onExecuteBootLoopMitigation(I)I' \
+    '0'
+SMALI_PATCH "system" "system/framework/services.jar" \
+    "smali/com/android/server/SecRescueParty\$SecRescuePartyObserver.smali" "return" \
+    'onExecuteHealthCheckMitigation(Landroid/content/pm/VersionedPackage;II)I' \
+    '0'
 
 # Better model detection in FreecessController
 SMALI_PATCH "system" "system/framework/services.jar" \

@@ -7,6 +7,6 @@ SMALI_PATCH "system_ext" "priv-app/SystemUI/SystemUI.apk" \
     'isSupportPowerOffLock()Z' 'true'
 
 # Hide Remote management tile in Settings app
-SMALI_PATCH "system" "system/priv-app/SecSettings/SecSettings.apk" \
-    "smali_classes5/com/samsung/android/settings/homepage/TopLevelRemoteSupportPreferenceController.smali" "return" \
-    'getAvailabilityStatus()I' '3'
+#SMALI_PATCH "system" "system/priv-app/SecSettings/SecSettings.apk" \
+ #   "smali_classes5/com/samsung/android/settings/homepage/TopLevelRemoteSupportPreferenceController.smali" "return" \
+#    'getAvailabilityStatus()I' '3'

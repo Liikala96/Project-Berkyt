@@ -34,12 +34,13 @@ index 979ecac3a..500a18679 100644
 -    :cond_1
      const-string p1, "function_key_setting"
  
-     iput-object p1, v0, Landroid/provider/SearchIndexableData;->key:Ljava/lang/String;
+     iput-object p1, v0, Landroid/provider/SearchIndexableData;->key,Ljava/lang/String;
 diff --git a/smali_classes3/com/samsung/android/settings/usefulfeature/functionkey/item/SecureFolderAction.smali b/smali_classes3/com/samsung/android/settings/usefulfeature/functionkey/item/SecureFolderAction.smali
 index 833fde60a..0a5d87f52 100644
 --- a/smali_classes3/com/samsung/android/settings/usefulfeature/functionkey/item/SecureFolderAction.smali
 +++ b/smali_classes3/com/samsung/android/settings/usefulfeature/functionkey/item/SecureFolderAction.smali
-@@ -106 +106 @@
+@@ -105,2 +105,2 @@
+     invoke-static {p0, v0}, Lcom/android/settings/Utils;->hasPackage(Landroid/content/Context;Ljava/lang/String;)Z
 -    move-result v0
 +    const/4 v0, 0x1
 -- 

@@ -1,4 +1,4 @@
-From cf9b438bc847d171dcfd6b54cb2c134052e982b0 Mon Sep 17 00:00:00 2001
+From cf9b438bc847d171dcfd6b54cd2c134052e982b0 Mon Sep 17 00:00:00 2001
 From: Salvo Giangreco <giangrecosalvo9@gmail.com>
 Date: Fri, 17 Oct 2025 12:02:03 +0200
 Subject: [PATCH] Enable real time network speed in status bar
@@ -64,7 +64,7 @@ diff --git a/smali_classes3/com/samsung/android/settings/eternal/provider/items/
 index 73fc97737..36d4d6af9 100644
 --- a/smali_classes3/com/samsung/android/settings/eternal/provider/items/NotificationsItem.smali
 +++ b/smali_classes3/com/samsung/android/settings/eternal/provider/items/NotificationsItem.smali
-@@ -509,22 +509,14 @@
+@@ -509,25 +509,17 @@
      invoke-virtual {v0, v2}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
  
      move-result v2
@@ -96,7 +96,9 @@ index 73fc97737..36d4d6af9 100644
 +    invoke-static {v15, v0, v3}, Landroid/provider/Settings$System;->getInt(Landroid/content/ContentResolver;Ljava/lang/String;I)I
  
      move-result v0
-@@ -2054,17 +2046,7 @@
+-@@ -2054,17 +2046,7 @@
++
++@@ -2054,19 +2046,9 @@
      invoke-virtual {v0, v2}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
  
      move-result v0

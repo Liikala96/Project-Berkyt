@@ -39,7 +39,7 @@ diff --git a/smali_classes3/com/samsung/android/settings/usefulfeature/functionk
 index 833fde60a..0a5d87f52 100644
 --- a/smali_classes3/com/samsung/android/settings/usefulfeature/functionkey/item/SecureFolderAction.smali
 +++ b/smali_classes3/com/samsung/android/settings/usefulfeature/functionkey/item/SecureFolderAction.smali
-@@ -105,2 +105,2 @@
+@@ -105,4 +105,4 @@
      invoke-static {p0, v0}, Lcom/android/settings/Utils;->hasPackage(Landroid/content/Context;Ljava/lang/String;)Z
 -    move-result v0
 +    const/4 v0, 0x1

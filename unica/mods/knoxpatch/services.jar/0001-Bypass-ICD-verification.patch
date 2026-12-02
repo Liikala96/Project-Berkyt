@@ -47,7 +47,7 @@ index cdee74c..96d6422 100644
  
 +    const/4 v0, 0x0
 +
-     const-string v2, "AttestationUtils"
+     const-string v3, "AttestationUtils"
  
      if-eqz v0, :cond_9
 diff --git a/smali_classes2/com/samsung/android/ssdid/SemSsdidManagerService.smali b/smali_classes2/com/samsung/android/ssdid/SemSsdidManagerService.smali

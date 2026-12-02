@@ -28,11 +28,11 @@ if [ ! -f "$WORK_DIR/system/system/priv-app/ChoiDujour/ChoiDujour.apk" ]; then
         'isFotaSupported(Landroid/content/Context;)Z' \
         'false'
     SMALI_PATCH "system" "system/priv-app/SecSettings/SecSettings.apk" \
-        "smali_classes3/com/samsung/android/settings/softwareupdate/SoftwareUpdateVariant$2.smali" "return" \
+        "smali_classes3/com/samsung/android/settings/softwareupdate/SoftwareUpdateVariant\$2.smali" "return" \
         'isFotaSupported(Landroid/content/Context;)Z' \
         'false'
     SMALI_PATCH "system" "system/priv-app/SecSettings/SecSettings.apk" \
-        "smali_classes3/com/samsung/android/settings/softwareupdate/SoftwareUpdateVariant$3.smali" "return" \
+        "smali_classes3/com/samsung/android/settings/softwareupdate/SoftwareUpdateVariant\$3.smali" "return" \
         'isFotaSupported(Landroid/content/Context;)Z' \
         'false'
 fi

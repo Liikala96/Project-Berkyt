@@ -157,15 +157,20 @@ jobs:
 
       - name: Extract firmware
         run: |
-          set -eo pipefail
-          source "$GITHUB_WORKSPACE/buildenv.sh" "${{ inputs.device_target }}"
-          ./scripts/extract_fw.sh
+        set -eo pipefail
+        source "$GITHUB_WORKSPACE/buildenv.sh" "${{ inputs.device_target }}"
+         ./scripts/extract_fw.sh
 
       - name: Build ROM
+        shell: bash
         run: |
           set -eo pipefail
           source "$GITHUB_WORKSPACE/buildenv.sh" "${{ inputs.device_target }}"
-          ./scripts/make_rom.sh
+          if [ "${{ inputs.debug_trace }}" = "true" ]; then
+            bash -x ./scripts/make_rom.sh 2>&1 | tee "$GITHUB_WORKSPACE/make_rom_full.log"
+          else
+            ./scripts/make_rom.sh 2>&1 | tee "$GITHUB_WORKSPACE/make_rom_full.log"
+          fi
 
       - name: Upload build output
         if: always()

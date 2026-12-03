@@ -61,15 +61,18 @@ SMALI_PATCH "system" "system/priv-app/SecSettings/SecSettings.apk" \
 
 LOG_STEP_IN "- Adding UN1CA Settings"
 
-LOG "[DIAG] Starting UN1CA Settings integration"
-
+# Dynamically patch SecSettings
+# - Add missing/non-xml files in place
+# - Patch existing files
+#   - Use the first line of the file to tell sed how to apply the rest of the content
+#   - Exception made for files under *res/values* where the "resources" tag gets nuked
 while IFS= read -r f; do
     f="${f//$MODPATH\/SecSettings.apk\//}"
 
     if [ ! -f "$APKTOOL_DIR/system/priv-app/SecSettings/SecSettings.apk/$f" ] || \
             [[ "$f" != *".xml" ]]; then
         LOG "- Adding \"$f\" to /system/system/priv-app/SecSettings.apk"
-        EVAL "mkdir -p \"$(dirname \"$APKTOOL_DIR/system/priv-app/SecSettings/SecSettings.apk/$f\")\""
+        EVAL "mkdir -p \"$(dirname "$APKTOOL_DIR/system/priv-app/SecSettings/SecSettings.apk/$f")\""
         EVAL "cp -a \"$MODPATH/SecSettings.apk/${f//\$/\\$}\" \"$APKTOOL_DIR/system/priv-app/SecSettings/SecSettings.apk/${f//\$/\\$}\""
     else
         LOG "- Patching \"$f\" in /system/system/priv-app/SecSettings.apk"

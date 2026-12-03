@@ -145,8 +145,8 @@ LOG "[DIAG] Applying Smali patch 2"
 SMALI_PATCH "system" "$INTEL_APK" \
     "$INTEL_SMALI" "replace" \
     '<init>(Landroid/content/Context;)V' \
-    'filled-new-array/range {v1 .. v35}, [Ljava/lang/String;' \
-    '    const-string v36, "top_level_unica"\n\n    filled-new-array/range {v1 .. v36}, [Ljava/lang/String;' \
+    'filled-new-array/range {v1 .. v36}, [Ljava/lang/String;' \
+    '    const-string v37, "top_level_unica"\n\n    filled-new-array/range {v1 .. v37}, [Ljava/lang/String;' \
     > /dev/null
 
 LOG "[DIAG] Smali patch 2 completed"

@@ -25,6 +25,12 @@ on:
           - r9s
           - t2s
 
+      debug_trace:
+        description: Részletes build hibakeresés
+        required: false
+        default: true
+        type: boolean
+
 concurrency:
   group: build-${{ github.ref }}-${{ inputs.device_target }}
   cancel-in-progress: true
@@ -36,6 +42,7 @@ jobs:
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 360
+
     env:
       DONOR_MODEL: SM-S926B
       DEBIAN_FRONTEND: noninteractive
@@ -70,8 +77,8 @@ jobs:
             sudo mkswap /swapfile
             sudo swapon /swapfile
           fi
-          free -h
 
+          free -h
           sudo apt-get update
 
           packages=(
@@ -157,16 +164,17 @@ jobs:
 
       - name: Extract firmware
         run: |
-         set -eo pipefail
-         source "$GITHUB_WORKSPACE/buildenv.sh" "${{ inputs.device_target }}"
-         ./scripts/extract_fw.sh
+          set -eo pipefail
+          source "$GITHUB_WORKSPACE/buildenv.sh" "${{ inputs.device_target }}"
+          ./scripts/extract_fw.sh
 
       - name: Build ROM
         shell: bash
         run: |
           set -eo pipefail
           source "$GITHUB_WORKSPACE/buildenv.sh" "${{ inputs.device_target }}"
-          if [ "${{ inputs.debug_trace }}" = "true" ]; then
+
+          if [[ "${{ inputs.debug_trace }}" == "true" ]]; then
             bash -x ./scripts/make_rom.sh 2>&1 | tee "$GITHUB_WORKSPACE/make_rom_full.log"
           else
             ./scripts/make_rom.sh 2>&1 | tee "$GITHUB_WORKSPACE/make_rom_full.log"
@@ -183,5 +191,6 @@ jobs:
             out/target/${{ inputs.device_target }}/apktool/system_ext/**
             out/target/${{ inputs.device_target }}/apktool/product/**
             out/target/${{ inputs.device_target }}/apktool/odm/**
+            make_rom_full.log
           if-no-files-found: warn
           retention-days: 14

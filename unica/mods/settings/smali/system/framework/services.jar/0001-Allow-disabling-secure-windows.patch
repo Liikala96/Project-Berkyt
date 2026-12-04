@@ -47,10 +47,10 @@ diff --git a/smali_classes2/com/android/server/wm/WindowManagerService$SettingsO
  
 -    const-string/jumbo v2, "disable_secure_windows"
 +    const/4 v1, 0x0
++
++    const-string/jumbo v2, "unica_secure_ss"
  
 -    invoke-static {v0, v2, v1}, Landroid/provider/Settings$Secure;->getIntForUser(Landroid/content/ContentResolver;Ljava/lang/String;I)I
-+    const-string/jumbo v2, "unica_secure_ss"
-+
 +    invoke-static {v0, v2, v1}, Landroid/provider/Settings$System;->getInt(Landroid/content/ContentResolver;Ljava/lang/String;I)I
  
      move-result v0
@@ -80,12 +80,6 @@ diff --git a/smali_classes2/com/android/server/wm/WindowManagerService$SettingsO
      iget-object v0, p0, Lcom/android/server/wm/WindowManagerService$SettingsObserver;->this$0:Lcom/android/server/wm/WindowManagerService;
  
      iget-object v0, v0, Lcom/android/server/wm/WindowManagerService;->mGlobalLock:Lcom/android/server/wm/WindowManagerGlobalLock;
-@@ -1500,4 +1500,4 @@
-     monitor-enter v0
- 
--    :try_start_1
-+    :try_start_0
-     invoke-static {}, Lcom/android/server/wm/WindowManagerService;->traceAfterWmsLock()V
 @@ -1462,8 +1447,8 @@
      invoke-virtual {p0}, Lcom/android/server/wm/RootWindowContainer;->refreshSecureSurfaceState()V
  
@@ -110,3 +104,10 @@ diff --git a/smali_classes2/com/android/server/wm/WindowManagerService$SettingsO
 +    .catchall {:try_start_1 .. :try_end_1} :catchall_0
  
      invoke-static {}, Lcom/android/server/wm/WindowManagerService;->resetPriorityAfterLockedSection()V
+ 
+@@ -1485,4 +1470,4 @@
+     monitor-enter v0
+ 
+-    :try_start_1
++    :try_start_0
+     invoke-static {}, Lcom/android/server/wm/WindowManagerService;->traceAfterWmsLock()V

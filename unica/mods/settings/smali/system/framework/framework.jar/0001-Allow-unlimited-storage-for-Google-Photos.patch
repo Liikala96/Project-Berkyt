@@ -42,7 +42,7 @@ diff --git a/smali/android/app/ApplicationPackageManager.smali b/smali/android/a
  
      new-instance v0, Landroid/app/ApplicationPackageManager$3;
  
-@@ -10103,13 +10121,53 @@
+@@ -10103,12 +10121,52 @@
  .end method
  
  .method public whitelist hasSystemFeature(Ljava/lang/String;I)Z

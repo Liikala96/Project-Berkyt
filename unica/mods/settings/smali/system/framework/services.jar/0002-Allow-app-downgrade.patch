@@ -4,8 +4,8 @@ Date: Sat, 22 Aug 2026 07:52:44 +0200
 Subject: [PATCH] Allow app downgrade on QPR2
 
 ---
- .../server/pm/PackageManagerService.smali        | 16 ++++++++++++++++
- 1 file changed, 16 insertions(+)
+ .../server/pm/PackageManagerService.smali        | 18 ++++++++++++++++++
+ 1 file changed, 18 insertions(+)
 
 diff --git a/smali_classes2/com/android/server/pm/PackageManagerService.smali b/smali_classes2/com/android/server/pm/PackageManagerService.smali
 --- a/smali_classes2/com/android/server/pm/PackageManagerService.smali
@@ -19,7 +19,7 @@ diff --git a/smali_classes2/com/android/server/pm/PackageManagerService.smali b/
 
      move-object/from16 v5, p1
 
-@@ -22340,6 +22340,22 @@
+@@ -22340,6 +22340,24 @@
 
      if-nez v0, :cond_c
 

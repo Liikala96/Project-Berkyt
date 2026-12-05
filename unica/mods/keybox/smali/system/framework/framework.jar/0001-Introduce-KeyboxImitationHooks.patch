@@ -321,7 +321,7 @@ index 2bf02c02..96c60ba0 100644
      :try_start_1
      new-instance p0, Landroid/os/RemoteException;
  
-@@ -700,9 +731,18 @@
+@@ -700,7 +731,16 @@
          }
      .end annotation
 
@@ -338,8 +338,8 @@ index 2bf02c02..96c60ba0 100644
 +
 +    :cond_0
      invoke-virtual {p0}, Landroid/system/keystore2/IKeystoreService$Stub$Proxy;->asBinder()Landroid/os/IBinder;
-
-@@ -751,7 +791,7 @@
+ 
+ @@ -751,7 +791,7 @@
  
      return-object p0
  

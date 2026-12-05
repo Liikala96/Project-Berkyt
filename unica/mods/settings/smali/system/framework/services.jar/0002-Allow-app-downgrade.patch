@@ -10,7 +10,7 @@ Subject: [PATCH] Allow app downgrade on QPR2
 diff --git a/smali_classes2/com/android/server/pm/PackageManagerService.smali b/smali_classes2/com/android/server/pm/PackageManagerService.smali
 --- a/smali_classes2/com/android/server/pm/PackageManagerService.smali
 +++ b/smali_classes2/com/android/server/pm/PackageManagerService.smali
-@@ -21821,7 +21821,7 @@
+@@ -21821,5 +21821,5 @@
  .end method
 
  .method public final verifyReplacingVersionCode(Landroid/content/pm/PackageInfoLite;JI)Landroid/util/Pair;
@@ -19,7 +19,7 @@ diff --git a/smali_classes2/com/android/server/pm/PackageManagerService.smali b/
 
      move-object/from16 v5, p1
 
-@@ -22340,6 +22340,24 @@
+@@ -22340,4 +22340,22 @@
 
      if-nez v0, :cond_c
 

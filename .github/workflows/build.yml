@@ -181,15 +181,47 @@ jobs:
           fi
 
       
-      - name: Upload flashable ROM
-        if: always()
-        uses: actions/upload-artifact@v4
+      
+      - name: Prepare flashable ROM
+        if: success()
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          ROM_ZIP=$(find out -maxdepth 1 -type f -name 'UN1CA_*.zip' -print -quit)
+
+          if [[ -z "$ROM_ZIP" ]]; then
+            echo "::error::Flashable ROM ZIP not found!"
+            exit 1
+          fi
+
+          RELEASE_ZIP="out/Project-Berkyt-${{ inputs.device_target }}-Build-${{ github.run_number }}.zip"
+
+          cp "$ROM_ZIP" "$RELEASE_ZIP"
+          sha256sum "$RELEASE_ZIP" > "${RELEASE_ZIP}.sha256"
+
+          ls -lh "$RELEASE_ZIP"
+
+      - name: Publish flashable ROM release
+        if: success()
+        uses: softprops/action-gh-release@v2
         with:
-          name: Project-Berkyt-${{ inputs.device_target }}-ROM
-          path: out/UN1CA_*.zip
-          if-no-files-found: warn
-          compression-level: 0
-          retention-days: 14
+          tag_name: test-build-${{ github.run_number }}-${{ inputs.device_target }}
+          name: Project-Berkyt ${{ inputs.device_target }} – Test Build ${{ github.run_number }}
+          prerelease: true
+          generate_release_notes: false
+          body: |
+            Unofficial Project-Berkyt test build.
+
+            Device target: ${{ inputs.device_target }}
+            Build number: ${{ github.run_number }}
+
+            Experimental test build. Check device compatibility
+            and installation instructions before flashing.
+          files: |
+            out/Project-Berkyt-${{ inputs.device_target }}-Build-${{ github.run_number }}.zip
+            out/Project-Berkyt-${{ inputs.device_target }}-Build-${{ github.run_number }}.zip.sha256
+
 
       - name: Upload APKTool output
         if: always()
@@ -205,15 +237,6 @@ jobs:
           compression-level: 0
           retention-days: 14
 
-      - name: Upload target-files
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: Project-Berkyt-${{ inputs.device_target }}-Target-Files
-          path: out/*-target_files.zip
-          if-no-files-found: warn
-          compression-level: 0
-          retention-days: 14
 
       - name: Upload build log
         if: always()

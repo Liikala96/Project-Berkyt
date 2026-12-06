@@ -180,17 +180,46 @@ jobs:
             ./scripts/make_rom.sh 2>&1 | tee "$GITHUB_WORKSPACE/make_rom_full.log"
           fi
 
-      - name: Upload build output
+      
+      - name: Upload flashable ROM
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: Project-Berkyt-${{ inputs.device_target }}
+          name: Project-Berkyt-${{ inputs.device_target }}-ROM
+          path: out/UN1CA_*.zip
+          if-no-files-found: warn
+          compression-level: 0
+          retention-days: 14
+
+      - name: Upload APKTool output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Project-Berkyt-${{ inputs.device_target }}-APKTool
           path: |
-            out/*.zip
             out/target/${{ inputs.device_target }}/apktool/system/**
             out/target/${{ inputs.device_target }}/apktool/system_ext/**
             out/target/${{ inputs.device_target }}/apktool/product/**
             out/target/${{ inputs.device_target }}/apktool/odm/**
-            make_rom_full.log
+          if-no-files-found: warn
+          compression-level: 0
+          retention-days: 14
+
+      - name: Upload target-files
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Project-Berkyt-${{ inputs.device_target }}-Target-Files
+          path: out/*-target_files.zip
+          if-no-files-found: warn
+          compression-level: 0
+          retention-days: 14
+
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Project-Berkyt-${{ inputs.device_target }}-Build-Log
+          path: make_rom_full.log
           if-no-files-found: warn
           retention-days: 14

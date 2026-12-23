@@ -180,6 +180,46 @@ jobs:
           source "$GITHUB_WORKSPACE/buildenv.sh" "${{ inputs.device_target }}"
           ./scripts/extract_fw.sh
 
+      - name: Build FlopKernel 5.4
+        if: >-
+          inputs.floppy_variant != 'none' &&
+          contains(fromJSON('["o1s","p3s","r9s","t2s"]'), inputs.device_target)
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get install -yq \
+            aria2 bc bison brotli cpio flex kmod \
+            libelf-dev libssl-dev rsync xz-utils zstd \
+            binutils-aarch64-linux-gnu gcc-aarch64-linux-gnu
+
+          export WP="$GITHUB_WORKSPACE/floppy_wp"
+          mkdir -p "$WP" "$GITHUB_WORKSPACE/floppy_images"
+
+          git clone --depth=1 --branch floppy-main \
+            https://github.com/FlopKernel-Series/flop_exynos2100_kernel.git \
+            "$WP/kernel"
+
+          cd "$WP/kernel"
+
+          case "${{ inputs.floppy_variant }}" in
+            vanilla) FK_ARGS="q" ;;
+            ksunext) FK_ARGS="kq" ;;
+            bakasu)  FK_ARGS="sq" ;;
+            xxksu)   FK_ARGS="xq" ;;
+            *)       echo "::error::Ismeretlen floppy_variant"; exit 1 ;;
+          esac
+
+          DO_TAR=0 DO_ZIP=0 USE_CCACHE=0 ./do_build.sh "$FK_ARGS"
+
+          cp -f build/images/boot_oneui.img "$GITHUB_WORKSPACE/floppy_images/"
+          cp -f build/images/vendor_boot.img "$GITHUB_WORKSPACE/floppy_images/"
+          cp -f "build/images/dtbo_${{ inputs.device_target }}.img" "$GITHUB_WORKSPACE/floppy_images/"
+
+          # Helyfelszabadítás a ROM build előtt
+          rm -rf "$WP"
+
+          echo "FLOPPY_IMAGES_DIR=$GITHUB_WORKSPACE/floppy_images" >> "$GITHUB_ENV"
+    
       - name: Build ROM
         shell: bash
         run: |

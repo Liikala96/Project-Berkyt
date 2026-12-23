@@ -209,7 +209,8 @@ jobs:
             *)       echo "::error::Ismeretlen floppy_variant"; exit 1 ;;
           esac
 
-          DO_TAR=0 DO_ZIP=0 USE_CCACHE=0 ./do_build.sh "$FK_ARGS"
+          DO_TAR=0 DO_ZIP=0 USE_CCACHE=0 ./do_build.sh "$FK_ARGS" 2>&1 | \
+          tee "$GITHUB_WORKSPACE/flopkernel_build.log"
 
           cp -f build/images/boot_oneui.img "$GITHUB_WORKSPACE/floppy_images/"
           cp -f build/images/vendor_boot.img "$GITHUB_WORKSPACE/floppy_images/"
@@ -296,5 +297,14 @@ jobs:
         with:
           name: Project-Berkyt-${{ inputs.device_target }}-Build-Log
           path: make_rom_full.log
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Upload FlopKernel build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: FlopKernel-${{ inputs.device_target }}-Build-Log
+          path: flopkernel_build.log
           if-no-files-found: warn
           retention-days: 14

@@ -202,10 +202,10 @@ jobs:
           cd "$WP/kernel"
 
           case "${{ inputs.floppy_variant }}" in
-            vanilla) FK_ARGS="q" ;;
-            ksunext) FK_ARGS="kq" ;;
-            bakasu)  FK_ARGS="sq" ;;
-            xxksu)   FK_ARGS="xq" ;;
+            vanilla) FK_ARGS="" ;;
+            ksunext) FK_ARGS="k" ;;
+            bakasu)  FK_ARGS="s" ;;
+            xxksu)   FK_ARGS="x" ;;
             *)       echo "::error::Ismeretlen floppy_variant"; exit 1 ;;
           esac
 

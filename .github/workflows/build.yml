@@ -29,7 +29,19 @@ on:
         description: Részletes build hibakeresés
         required: false
         default: true
-        type: boolean
+        type: boolean          
+     
+     floppy_variant:
+        description: FlopKernel 5.4 variáns (csak Exynos 2100)
+        required: false
+        default: ksunext
+        type: choice
+        options:
+          - none
+          - vanilla
+          - ksunext
+          - bakasu
+          - xxksu
 
 concurrency:
   group: build-${{ github.ref }}-${{ inputs.device_target }}

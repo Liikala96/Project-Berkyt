@@ -31,7 +31,7 @@ on:
         default: true
         type: boolean          
      
-     floppy_variant:
+      floppy_variant:
         description: FlopKernel 5.4 variáns (csak Exynos 2100)
         required: false
         default: ksunext

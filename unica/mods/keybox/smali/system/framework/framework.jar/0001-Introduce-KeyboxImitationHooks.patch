@@ -339,7 +339,16 @@ index 2bf02c02..96c60ba0 100644
 +    :cond_0
      invoke-virtual {p0}, Landroid/system/keystore2/IKeystoreService$Stub$Proxy;->asBinder()Landroid/os/IBinder;
  
-@@ -751,7 +791,7 @@
+@@ -734,7 +774,7 @@
+ 
+     move-result p0
+ 
+-    if-eqz p0, :cond_0
++    if-eqz p0, :cond_1
+ 
+     invoke-virtual {v1}, Landroid/os/Parcel;->readException()V
+ 
+@@ -754,7 +794,7 @@
  
      return-object p0
  

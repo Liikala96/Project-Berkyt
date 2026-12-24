@@ -17,7 +17,7 @@ etc/dpolicy
 # Samsung PROCA certificate DB
 SYSTEM_DEBLOAT+="
 system/etc/proca.db
-
+"
 
 # Samsung SIM Unlock
 SYSTEM_DEBLOAT+="

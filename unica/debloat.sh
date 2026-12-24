@@ -17,7 +17,7 @@ etc/dpolicy
 # Samsung PROCA certificate DB
 SYSTEM_DEBLOAT+="
 system/etc/proca.db
-"
+
 
 # Samsung SIM Unlock
 SYSTEM_DEBLOAT+="
@@ -79,19 +79,19 @@ system/priv-app/BCService
 "
 
 # Gaming Hub
-SYSTEM_DEBLOAT+="
-system/etc/permissions/privapp-permissions-com.samsung.android.game.gamehome.xml
-system/priv-app/GameHome
+#SYSTEM_DEBLOAT+="
+#system/etc/permissions/privapp-permissions-com.samsung.android.game.gamehome.xml
+#system/priv-app/GameHome
 "
 
 # Gemini shortcut
-PRODUCT_DEBLOAT+="
-app/BardShell
+#PRODUCT_DEBLOAT+="
+#app/BardShell
 "
 
 # Gmail
-PRODUCT_DEBLOAT+="
-app/Gmail2
+#PRODUCT_DEBLOAT+="
+#app/Gmail2
 "
 
 # Google Assistant shortcut
@@ -100,8 +100,8 @@ app/AssistantShell
 "
 
 # Google Chrome
-PRODUCT_DEBLOAT+="
-app/Chrome64
+#PRODUCT_DEBLOAT+="
+#app/Chrome64
 "
 
 # Google Duo
@@ -110,8 +110,8 @@ app/Duo
 "
 
 # Google Maps
-PRODUCT_DEBLOAT+="
-app/Maps
+#PRODUCT_DEBLOAT+="
+#app/Maps
 "
 
 # Google PAI (Play Autoinstall)
@@ -194,13 +194,13 @@ system/priv-app/AvatarEmojiSticker
 "
 
 # Samsung Calendar
-SYSTEM_DEBLOAT+="
-system/app/SamsungCalendar
+#SYSTEM_DEBLOAT+="
+#system/app/SamsungCalendar
 "
 
 # Samsung Clock
-SYSTEM_DEBLOAT+="
-system/app/ClockPackage
+#SYSTEM_DEBLOAT+="
+#system/app/ClockPackage
 "
 
 # Samsung Free
@@ -327,6 +327,6 @@ system/etc/sysconfig/feature-a11y-preload-voacc.xml
 "
 
 # YouTube
-PRODUCT_DEBLOAT+="
-app/YouTube
+#PRODUCT_DEBLOAT+="
+#app/YouTube
 "

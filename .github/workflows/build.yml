@@ -200,6 +200,13 @@ jobs:
             "$WP/kernel"
 
           cd "$WP/kernel"
+          # AOSP Clang forrás rögzítése Android 16 release-re
+          sed -i \
+          -e 's|mirror-goog-main-llvm-toolchain-source|android16-release|g' \
+          build/scripts/tc.sh
+
+          echo "=== Clang source ==="
+          grep -nE 'AOSP_LIST=|AOSP_ARCHIVE=' build/scripts/tc.sh
 
           case "${{ inputs.floppy_variant }}" in
             vanilla) FK_ARGS="" ;;

@@ -29,8 +29,8 @@ on:
         description: Részletes build hibakeresés
         required: false
         default: true
-        type: boolean          
-     
+        type: boolean
+
       floppy_variant:
         description: FlopKernel 5.4 variáns (csak Exynos 2100)
         required: false
@@ -67,15 +67,23 @@ jobs:
           persist-credentials: false
 
       - name: Free disk space
+        shell: bash
         run: |
           set -euo pipefail
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+
+          sudo rm -rf /usr/share/dotnet
+          sudo rm -rf /usr/local/lib/android
+          sudo rm -rf /opt/ghc
+          sudo rm -rf /opt/hostedtoolcache/CodeQL
+
           sudo docker image prune --all --force || true
           sudo docker builder prune --all --force || true
           sudo apt-get clean
+
           df -h
 
       - name: Set up build environment
+        shell: bash
         run: |
           set -euo pipefail
 
@@ -83,8 +91,10 @@ jobs:
             echo "/swapfile is already active; keeping the existing swap file."
           else
             sudo rm -f /swapfile
+
             sudo fallocate -l 8G /swapfile || \
               sudo dd if=/dev/zero of=/swapfile bs=1M count=8192 status=progress
+
             sudo chmod 600 /swapfile
             sudo mkswap /swapfile
             sudo swapon /swapfile
@@ -94,15 +104,36 @@ jobs:
           sudo apt-get update
 
           packages=(
-            attr build-essential ccache clang cmake
-            curl ffmpeg git jq lld lz4
-            libbrotli-dev libbz2-dev libgtest-dev libprotobuf-dev
-            libpcre2-dev libunwind-dev libzstd-dev
-            p7zip-full protobuf-compiler python3-pip python3-venv
-            unzip webp wget zip
+            attr
+            build-essential
+            ccache
+            clang
+            cmake
+            curl
+            ffmpeg
+            git
+            jq
+            lld
+            lz4
+            libbrotli-dev
+            libbz2-dev
+            libgtest-dev
+            libprotobuf-dev
+            libpcre2-dev
+            libunwind-dev
+            libzstd-dev
+            p7zip-full
+            protobuf-compiler
+            python3-pip
+            python3-venv
+            unzip
+            webp
+            wget
+            zip
           )
 
           kernel_modules_package="linux-modules-extra-$(uname -r)"
+
           if apt-cache show "$kernel_modules_package" >/dev/null 2>&1; then
             packages+=("$kernel_modules_package")
           else
@@ -135,8 +166,10 @@ jobs:
           if [[ -n "$PLATFORM_KEY_PK8" && -n "$PLATFORM_KEY_PEM" ]]; then
             printf '%s' "$PLATFORM_KEY_PK8" | base64 --decode > security/unica_platform.pk8
             printf '%s' "$PLATFORM_KEY_PEM" | base64 --decode > security/unica_platform.x509.pem
+
           elif [[ -z "$PLATFORM_KEY_PK8" && -z "$PLATFORM_KEY_PEM" ]]; then
             echo "Signing-key secrets are not configured; continuing without custom signing keys."
+
           else
             echo "::error::Set both PLATFORM_KEY_PK8 and PLATFORM_KEY_PEM secrets, or leave both empty."
             exit 1
@@ -146,6 +179,7 @@ jobs:
         shell: bash
         run: |
           set -eo pipefail
+
           source ./buildenv.sh "${{ inputs.device_target }}"
 
           {
@@ -160,24 +194,34 @@ jobs:
           } >> "$GITHUB_ENV"
 
           sed -e "/Automatically/d" -e 's/"//g' "$OUT_DIR/config.sh" >> "$GITHUB_ENV"
+
           echo "$TOOLS_DIR/bin" >> "$GITHUB_PATH"
 
       - name: Build dependencies
+        shell: bash
         run: |
           set -eo pipefail
+
           source "$GITHUB_WORKSPACE/buildenv.sh" "${{ inputs.device_target }}"
+
           ./scripts/build_dependencies.sh
 
       - name: Download firmware
+        shell: bash
         run: |
           set -eo pipefail
+
           source "$GITHUB_WORKSPACE/buildenv.sh" "${{ inputs.device_target }}"
+
           ./scripts/download_fw.sh
 
       - name: Extract firmware
+        shell: bash
         run: |
           set -eo pipefail
+
           source "$GITHUB_WORKSPACE/buildenv.sh" "${{ inputs.device_target }}"
+
           ./scripts/extract_fw.sh
 
       - name: Build FlopKernel 5.4
@@ -187,61 +231,128 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+
           sudo apt-get install -yq \
-            aria2 bc bison brotli cpio flex kmod \
-            libelf-dev libssl-dev rsync xz-utils zstd \
-            binutils-aarch64-linux-gnu gcc-aarch64-linux-gnu
+            aria2 \
+            bc \
+            bison \
+            brotli \
+            cpio \
+            flex \
+            kmod \
+            libelf-dev \
+            libssl-dev \
+            rsync \
+            xz-utils \
+            zstd \
+            binutils-aarch64-linux-gnu \
+            gcc-aarch64-linux-gnu
 
           export WP="$GITHUB_WORKSPACE/floppy_wp"
-          mkdir -p "$WP" "$GITHUB_WORKSPACE/floppy_images"
 
-          git clone --depth=1 --branch floppy-main \
+          mkdir -p "$WP"
+          mkdir -p "$GITHUB_WORKSPACE/floppy_images"
+
+          echo "=== Cloning FlopKernel 5.4 ==="
+
+          git clone \
+            --depth=1 \
+            --branch floppy-main \
             https://github.com/FlopKernel-Series/flop_exynos2100_kernel.git \
             "$WP/kernel"
 
           cd "$WP/kernel"
-          # AOSP Clang forrás rögzítése Android 16 release-re
-          sed -i \
-          -e 's|mirror-goog-main-llvm-toolchain-source|android16-release|g' \
-          build/scripts/tc.sh
 
-          echo "=== Clang source ==="
+          echo "=== Initializing mkbootimg submodule ==="
+
+          git submodule update --init --depth=1 build/mkbootimg
+
+          if [[ ! -f build/mkbootimg/mkbootimg.py ]]; then
+            echo "::error::mkbootimg.py is missing!"
+            echo "=== Submodule status ==="
+            git submodule status
+            exit 1
+          fi
+
+          echo "=== mkbootimg successfully initialized ==="
+
+          echo "=== Pinning AOSP Clang source to Android 16 ==="
+
+          sed -i \
+            -e 's|mirror-goog-main-llvm-toolchain-source|android16-release|g' \
+            build/scripts/tc.sh
+
+          echo "=== Clang source configuration ==="
+
           grep -nE 'AOSP_LIST=|AOSP_ARCHIVE=' build/scripts/tc.sh
 
           case "${{ inputs.floppy_variant }}" in
-            vanilla) FK_ARGS="" ;;
-            ksunext) FK_ARGS="k" ;;
-            bakasu)  FK_ARGS="s" ;;
-            xxksu)   FK_ARGS="x" ;;
-            *)       echo "::error::Ismeretlen floppy_variant"; exit 1 ;;
+            vanilla)
+              FK_ARGS=""
+              ;;
+            ksunext)
+              FK_ARGS="k"
+              ;;
+            bakasu)
+              FK_ARGS="s"
+              ;;
+            xxksu)
+              FK_ARGS="x"
+              ;;
+            *)
+              echo "::error::Unknown floppy_variant"
+              exit 1
+              ;;
           esac
 
-          DO_TAR=0 DO_ZIP=0 USE_CCACHE=0 ./do_build.sh "$FK_ARGS" 2>&1 | \
-          tee "$GITHUB_WORKSPACE/flopkernel_build.log"
+          echo "=== Building FlopKernel ==="
+          echo "Variant: ${{ inputs.floppy_variant }}"
+          echo "Target: ${{ inputs.device_target }}"
 
-          cp -f build/images/boot_oneui.img "$GITHUB_WORKSPACE/floppy_images/"
-          cp -f build/images/vendor_boot.img "$GITHUB_WORKSPACE/floppy_images/"
-          cp -f "build/images/dtbo_${{ inputs.device_target }}.img" "$GITHUB_WORKSPACE/floppy_images/"
+          DO_TAR=0 DO_ZIP=0 USE_CCACHE=0 \
+            ./do_build.sh "$FK_ARGS" 2>&1 | \
+            tee "$GITHUB_WORKSPACE/flopkernel_build.log"
 
-          # Helyfelszabadítás a ROM build előtt
+          echo "=== Checking generated kernel images ==="
+
+          test -f build/images/boot_oneui.img
+          test -f build/images/vendor_boot.img
+          test -f "build/images/dtbo_${{ inputs.device_target }}.img"
+
+          cp -f build/images/boot_oneui.img \
+            "$GITHUB_WORKSPACE/floppy_images/"
+
+          cp -f build/images/vendor_boot.img \
+            "$GITHUB_WORKSPACE/floppy_images/"
+
+          cp -f "build/images/dtbo_${{ inputs.device_target }}.img" \
+            "$GITHUB_WORKSPACE/floppy_images/"
+
+          echo "=== Generated FlopKernel images ==="
+
+          ls -lh "$GITHUB_WORKSPACE/floppy_images/"
+
+          echo "=== Removing FlopKernel source to free disk space ==="
+
           rm -rf "$WP"
 
           echo "FLOPPY_IMAGES_DIR=$GITHUB_WORKSPACE/floppy_images" >> "$GITHUB_ENV"
-    
+
       - name: Build ROM
         shell: bash
         run: |
           set -eo pipefail
+
           source "$GITHUB_WORKSPACE/buildenv.sh" "${{ inputs.device_target }}"
 
           if [[ "${{ inputs.debug_trace }}" == "true" ]]; then
-            bash -x ./scripts/make_rom.sh 2>&1 | tee "$GITHUB_WORKSPACE/make_rom_full.log"
+            bash -x ./scripts/make_rom.sh 2>&1 | \
+              tee "$GITHUB_WORKSPACE/make_rom_full.log"
           else
-            ./scripts/make_rom.sh 2>&1 | tee "$GITHUB_WORKSPACE/make_rom_full.log"
+            ./scripts/make_rom.sh 2>&1 | \
+              tee "$GITHUB_WORKSPACE/make_rom_full.log"
           fi
 
-      
-      
       - name: Prepare flashable ROM
         if: success()
         shell: bash
@@ -258,8 +369,10 @@ jobs:
           RELEASE_ZIP="out/Project-Berkyt-${{ inputs.device_target }}-Build-${{ github.run_number }}.zip"
 
           cp "$ROM_ZIP" "$RELEASE_ZIP"
+
           sha256sum "$RELEASE_ZIP" > "${RELEASE_ZIP}.sha256"
 
+          echo "=== Flashable ROM ==="
           ls -lh "$RELEASE_ZIP"
 
       - name: Upload flashable ROM artifact

@@ -4,13 +4,13 @@ Date: Thu, 25 Dec 2026 18:10:00 +0100
 Subject: [PATCH] Hide mock location from apps
 
 ---
- smali_classes2/android/location/Location.smali | 16 ++++++++++++++++
- 1 file changed, 16 insertions(+)
+ smali_classes2/android/location/Location.smali | 23 +++++++++++++++++++++++
+ 1 file changed, 23 insertions(+)
 
 diff --git a/smali_classes2/android/location/Location.smali b/smali_classes2/android/location/Location.smali
 --- a/smali_classes2/android/location/Location.smali
 +++ b/smali_classes2/android/location/Location.smali
-@@ -2195,19 +2195,35 @@
+@@ -2195,18 +2195,41 @@
  .method public whitelist isMock()Z
 -    .locals 0
 +    .locals 2

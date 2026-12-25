@@ -82,17 +82,17 @@ system/priv-app/BCService
 #SYSTEM_DEBLOAT+="
 #system/etc/permissions/privapp-permissions-com.samsung.android.game.gamehome.xml
 #system/priv-app/GameHome
-"
+#"
 
 # Gemini shortcut
 #PRODUCT_DEBLOAT+="
 #app/BardShell
-"
+#"
 
 # Gmail
 #PRODUCT_DEBLOAT+="
 #app/Gmail2
-"
+#"
 
 # Google Assistant shortcut
 PRODUCT_DEBLOAT+="
@@ -102,7 +102,7 @@ app/AssistantShell
 # Google Chrome
 #PRODUCT_DEBLOAT+="
 #app/Chrome64
-"
+#"
 
 # Google Duo
 PRODUCT_DEBLOAT+="
@@ -112,7 +112,7 @@ app/Duo
 # Google Maps
 #PRODUCT_DEBLOAT+="
 #app/Maps
-"
+#"
 
 # Google PAI (Play Autoinstall)
 SYSTEM_DEBLOAT+="
@@ -196,12 +196,12 @@ system/priv-app/AvatarEmojiSticker
 # Samsung Calendar
 #SYSTEM_DEBLOAT+="
 #system/app/SamsungCalendar
-"
+#"
 
 # Samsung Clock
 #SYSTEM_DEBLOAT+="
 #system/app/ClockPackage
-"
+#"
 
 # Samsung Free
 SYSTEM_DEBLOAT+="
@@ -329,4 +329,4 @@ system/etc/sysconfig/feature-a11y-preload-voacc.xml
 # YouTube
 #PRODUCT_DEBLOAT+="
 #app/YouTube
-"
+#"

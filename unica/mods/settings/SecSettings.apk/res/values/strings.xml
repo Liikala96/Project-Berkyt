@@ -58,4 +58,6 @@
     <string name="unica_updates_title">UN1CA Updates</string>
     <string name="unica_vulkan_summary">This is unstable and might cause issues!</string>
     <string name="unica_vulkan_title">Enable Vulkan renderer</string>
+    <string name="unica_hide_mock_title">Hide mock location</string>
+    <string name="unica_hide_mock_summary">Prevent apps from detecting fake GPS/mock locations at the system level while keeping location spoofing working.</string>
 </resources>

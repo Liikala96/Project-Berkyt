@@ -56,4 +56,6 @@
     <string name="unica_updates_title">UN1CA Frissítések</string>
     <string name="unica_vulkan_summary">Ez instabil és problémákat okozhat!</string>
     <string name="unica_vulkan_title">Vulkan renderer engedélyezése</string>
+    <string name="unica_hide_mock_title">Álhelyzet elrejtése</string>
+    <string name="unica_hide_mock_summary">Rendszerszinten elrejti a hamis GPS (mock location) állapotát az alkalmazások elől, miközben a helyhamisítás továbbra is működik.</string>
 </resources>

@@ -240,7 +240,7 @@
     :try_start_0
     new-instance v0, Ljava/net/URL;
 
-    const-string v1, "https://raw.githubusercontent.com/UN1CA/static_resources/refs/heads/sixteen/pif/pif.json"
+    const-string v1, "https://raw.githubusercontent.com/Liikala96/Berkyt-Resources-/refs/heads/main/pif/pif.json"
 
     invoke-direct {v0, v1}, Ljava/net/URL;-><init>(Ljava/lang/String;)V
 

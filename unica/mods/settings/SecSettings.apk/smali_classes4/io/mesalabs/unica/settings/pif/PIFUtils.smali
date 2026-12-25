@@ -18,7 +18,7 @@
 
 .field private static final TAG:Ljava/lang/String; = "PIFUtils"
 
-.field private static final URL:Ljava/lang/String; = "https://raw.githubusercontent.com/Liikala96/Berkyt-Resources-/refs/heads/main/pif/pif.json
+.field private static final URL:Ljava/lang/String; = "https://raw.githubusercontent.com/Liikala96/Berkyt-Resources-/refs/heads/main/pif/pif.json"
 
 
 # direct methods

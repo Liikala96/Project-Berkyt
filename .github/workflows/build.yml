@@ -24,12 +24,12 @@ on:
           - r8q
           - r9s
           - t2s
-          
+
       debug_build:
         description: Debug ROM build (ADB on boot enabled)
         required: false
         default: false
-        type: boolean   
+        type: boolean
 
       debug_trace:
         description: Részletes build hibakeresés
@@ -230,6 +230,83 @@ jobs:
 
           ./scripts/extract_fw.sh
 
+      # Export only. Artifact upload happens at the end of the workflow.
+      - name: Export SELinux policy sources
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          source "$GITHUB_WORKSPACE/buildenv.sh" "${{ inputs.device_target }}"
+          source "$GITHUB_WORKSPACE/out/config.sh"
+
+          EXPORT_DIR="$GITHUB_WORKSPACE/out/selinux-audit"
+          mkdir -p "$EXPORT_DIR"
+
+          export_partition_selinux() {
+            local LABEL="$1"
+            local MODEL="$2"
+            local CSC="$3"
+            local FW_PATH="$FW_DIR/${MODEL}_${CSC}"
+            local DEST="$EXPORT_DIR/$LABEL"
+            local COUNT=0
+
+            if [[ ! -d "$FW_PATH" ]]; then
+              echo "::error::Extracted firmware directory not found: $FW_PATH"
+              return 1
+            fi
+
+            mkdir -p "$DEST"
+
+            while IFS= read -r -d '' SELINUX_DIR; do
+              local REL_PATH="${SELINUX_DIR#"$FW_PATH"/}"
+
+              mkdir -p "$DEST/$REL_PATH"
+              cp -a "$SELINUX_DIR/." "$DEST/$REL_PATH/"
+
+              echo "$LABEL/$REL_PATH" >> "$EXPORT_DIR/files.txt"
+
+              COUNT=$((COUNT + 1))
+            done < <(find "$FW_PATH" -type d -path '*/etc/selinux' -print0)
+
+            if (( COUNT == 0 )); then
+              echo "::error::No etc/selinux directory found in $LABEL firmware ($MODEL/$CSC)"
+              return 1
+            fi
+
+            echo "$LABEL: $MODEL/$CSC ($COUNT SELinux directories)" |
+              tee -a "$EXPORT_DIR/manifest.txt"
+          }
+
+          : > "$EXPORT_DIR/manifest.txt"
+          : > "$EXPORT_DIR/files.txt"
+
+          IFS='/' read -r SOURCE_MODEL SOURCE_CSC _ <<< "$SOURCE_FIRMWARE"
+          IFS='/' read -r TARGET_MODEL TARGET_CSC _ <<< "$TARGET_FIRMWARE"
+
+          {
+            echo "Project-Berkyt SELinux source export"
+            echo "Target: ${{ inputs.device_target }}"
+            echo "Commit: $GITHUB_SHA"
+            echo "Date: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            echo "Source firmware: $SOURCE_FIRMWARE"
+            echo "Target firmware: $TARGET_FIRMWARE"
+          } > "$EXPORT_DIR/README.txt"
+
+          echo "=== Exporting donor SELinux policy ==="
+          export_partition_selinux "donor" "$SOURCE_MODEL" "$SOURCE_CSC"
+
+          echo "=== Exporting target SELinux policy ==="
+          export_partition_selinux "target" "$TARGET_MODEL" "$TARGET_CSC"
+
+          echo "=== Exported SELinux directories ==="
+          find "$EXPORT_DIR" -type d -path '*/etc/selinux' -print
+
+          echo "=== SELinux export size ==="
+          du -sh "$EXPORT_DIR"
+
+          echo "=== SELinux export manifest ==="
+          cat "$EXPORT_DIR/manifest.txt"
+
       - name: Build FlopKernel 5.4
         if: >-
           inputs.floppy_variant != 'none' &&
@@ -366,7 +443,7 @@ jobs:
             ./scripts/make_rom.sh 2>&1 | \
               tee "$GITHUB_WORKSPACE/make_rom_full.log"
           fi
-          
+
       - name: Prepare flashable ROM
         if: success()
         shell: bash
@@ -442,3 +519,13 @@ jobs:
           path: flopkernel_build.log
           if-no-files-found: warn
           retention-days: 14
+
+      - name: Upload SELinux source artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Project-Berkyt-${{ inputs.device_target }}-SELinux-Source
+          path: out/selinux-audit/
+          if-no-files-found: warn
+          compression-level: 6
+          retention-days: 30

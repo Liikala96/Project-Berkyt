@@ -1,9 +1,9 @@
 # UN1CA SELinux entries removal list
 # - Append new type entries to the ENTRIES list
-# - Add the EXACT type entry, DO NOT just add a common pattern (eg. "fabriccrypto", "fabriccrypto_exec" and NOT just "fabriccrypto")
-# - DO NOT add the API version at the end of the entry (eg. "fabriccrypto" and NOT "fabriccrypto_30_0")
-# - DO NOT add any parenthesis or statements (eg. "fabriccrypto" and NOT "expandtypeattribute ... (fabriccrypto)")
-# - DO NOT add unnecessary types or remove the existing ones unless they aren't necessary anymore for all devices
+# - Add the EXACT type entry, DO NOT just add a common pattern
+# - DO NOT add the API version at the end of the entry
+# - DO NOT add any parenthesis or statements
+# - DO NOT add unnecessary types or remove existing ones unless no longer needed
 
 # One UI 8.5 additions
 ENTRIES+="
@@ -66,16 +66,23 @@ GET_SYSTEM_EXT()
     fi
 }
 
-CIL_NAME="$(head -n 1 "$WORK_DIR/vendor/etc/selinux/plat_sepolicy_vers.txt")"
+CIL_NAME="$(head -n 1 "$WORK_DIR/vendor/etc/selinux/plat_sepolicy_vers.txt" 2>/dev/null)"
 
-# Track modifications made by SELinux customization.
 PATCHED=false
 
-# Prefer the target firmware's original plat mappings.
-# Generate compatibility mappings only when the target mapping is unavailable.
+if [ -z "$CIL_NAME" ]; then
+    LOGW "Could not determine SELinux mapping version"
+fi
+
+# ---------------------------------------------------------
+# Prefer target firmware original PLAT mappings.
+# Generate mappings only when target mappings are missing.
+# ---------------------------------------------------------
+
 PLAT_MAP="$WORK_DIR/system/system/etc/selinux/mapping"
 
 for f in "$CIL_NAME.cil" "$CIL_NAME.compat.cil"; do
+    [ -n "$CIL_NAME" ] || continue
     [ -f "$PLAT_MAP/$f" ] && continue
 
     if ADD_TO_WORK_DIR "$TARGET_FIRMWARE" system \
@@ -88,10 +95,14 @@ for f in "$CIL_NAME.cil" "$CIL_NAME.compat.cil"; do
     fi
 done
 
-# Prefer the target firmware's original system_ext mappings.
+# ---------------------------------------------------------
+# Prefer target firmware original SYSTEM_EXT mappings.
+# ---------------------------------------------------------
+
 SYSEXT_MAP="$WORK_DIR/$(GET_SYSTEM_EXT)/etc/selinux/mapping"
 
 for f in "$CIL_NAME.cil" "$CIL_NAME.compat.cil"; do
+    [ -n "$CIL_NAME" ] || continue
     [ -f "$SYSEXT_MAP/$f" ] && continue
 
     if ADD_TO_WORK_DIR "$TARGET_FIRMWARE" system_ext \
@@ -104,8 +115,11 @@ for f in "$CIL_NAME.cil" "$CIL_NAME.compat.cil"; do
     fi
 done
 
+# ---------------------------------------------------------
 # Generate missing legacy vendor-API mappings.
-# Missing mappings or generation errors must not stop the ROM build.
+# Generation errors must not stop the ROM build.
+# ---------------------------------------------------------
+
 GEN_COMPAT_MAPPING()
 {
     local DIR="$1"
@@ -197,16 +211,16 @@ GEN_COMPAT_MAPPING()
     return 0
 }
 
-if [ -f "$WORK_DIR/vendor/etc/selinux/plat_pub_versioned.cil" ]; then
-    # Plat mapping: target firmware first, generation only as fallback.
+if [ -n "$CIL_NAME" ] && \
+        [ -f "$WORK_DIR/vendor/etc/selinux/plat_pub_versioned.cil" ]; then
+
     GEN_COMPAT_MAPPING \
         "$WORK_DIR/system/system/etc/selinux/mapping" true
 
-    # System_ext mapping: target firmware first, generation only as fallback.
     GEN_COMPAT_MAPPING \
         "$WORK_DIR/$(GET_SYSTEM_EXT)/etc/selinux/mapping" false
 else
-    LOGW "Target vendor plat_pub_versioned.cil not found; skipping compatibility mapping generation"
+    LOGW "Target vendor plat_pub_versioned.cil or mapping version missing; skipping compatibility mapping generation"
 fi
 
 SELINUX_DIRS="
@@ -215,15 +229,20 @@ $WORK_DIR/product/etc/selinux
 "
 
 VENDOR_API_LIST="$(for d in $SELINUX_DIRS; do
-                        [ -d "$d/mapping" ] || continue
-                        find "$d/mapping" -type f -printf "%f\n"
-                    done | sed '/.compat./d' | sed 's/.cil//' | sed 's/\./_/' | sort -u)"
+    [ -d "$d/mapping" ] || continue
+    find "$d/mapping" -type f -printf "%f\n"
+done | sed '/\.compat\.cil$/d' | sed 's/\.cil$//' | sed 's/\./_/g' | sort -u)"
 
 # ]
 
+# ---------------------------------------------------------
+# Remove unsupported SELinux entries.
+# ---------------------------------------------------------
+
 for e in $ENTRIES; do
-    # The problematic entry is not supported by the target device.
-    if ! grep -q -F "(type $e)" "$WORK_DIR/vendor/etc/selinux/plat_pub_versioned.cil"; then
+    if ! grep -q -F "(type $e)" \
+        "$WORK_DIR/vendor/etc/selinux/plat_pub_versioned.cil" 2>/dev/null; then
+
         for d in $SELINUX_DIRS; do
             MAPPING_FILE="$d/mapping/$CIL_NAME.cil"
             [ -f "$MAPPING_FILE" ] || continue
@@ -235,6 +254,7 @@ for e in $ENTRIES; do
 
             PATCHED=true
             LOG "- \"$e\" SELinux entry not supported in ${d#$WORK_DIR/}. Removing"
+
             sed -i "/($e)/d" "$MAPPING_FILE"
 
             for a in $VENDOR_API_LIST; do
@@ -246,6 +266,7 @@ for e in $ENTRIES; do
             "$WORK_DIR/$(GET_SYSTEM_EXT)/etc/selinux/system_ext_sepolicy.cil" \
             "$WORK_DIR/product/etc/selinux/product_sepolicy.cil" \
             "$WORK_DIR/system/system/etc/selinux/plat_sepolicy.cil"; do
+
             [ -f "$f" ] || continue
 
             if grep -q "genfscon.*$e" "$f"; then
@@ -255,6 +276,10 @@ for e in $ENTRIES; do
         done
     fi
 done
+
+# ---------------------------------------------------------
+# Remove undeclared mapping attributes.
+# ---------------------------------------------------------
 
 _CLEAN_UNDECLARED_MAPPING_ATTRS()
 {
@@ -268,14 +293,16 @@ _CLEAN_UNDECLARED_MAPPING_ATTRS()
     ATTR_LIST="$(mktemp)"
 
     {
-        grep -o -E '[A-Za-z0-9_.+/@:-]+_([0-9]+_0|[0-9]{6})' "$MAPPING_FILE" || true
+        grep -o -E '[A-Za-z0-9_.+/@:-]+_([0-9]+_0|[0-9]{6})' \
+            "$MAPPING_FILE" || true
     } | sort -u > "$ATTR_LIST"
 
     while read -r ATTR; do
         [ "$ATTR" ] || continue
 
         if grep -q -F "(typeattribute $ATTR)" "$MAPPING_FILE" || \
-                grep -q -F "(typeattribute $ATTR)" "$WORK_DIR/vendor/etc/selinux/plat_pub_versioned.cil"; then
+                grep -q -F "(typeattribute $ATTR)" \
+                    "$WORK_DIR/vendor/etc/selinux/plat_pub_versioned.cil"; then
             continue
         fi
 
@@ -283,6 +310,7 @@ _CLEAN_UNDECLARED_MAPPING_ATTRS()
 
         PATCHED=true
         LOG "- \"$ATTR\" SELinux mapping attribute not declared by target vendor. Removing"
+
         sed -i "/$ATTR_REGEX/d" "$MAPPING_FILE"
     done < "$ATTR_LIST"
 
@@ -293,29 +321,49 @@ for d in $SELINUX_DIRS; do
     _CLEAN_UNDECLARED_MAPPING_ATTRS "$d/mapping/$CIL_NAME.cil"
 done
 
+# ---------------------------------------------------------
+# Remove duplicate property contexts.
+# ---------------------------------------------------------
+
 for e in $DUPLICATES; do
-    if grep -q "^$e.*" "$WORK_DIR/$(GET_SYSTEM_EXT)/etc/selinux/system_ext_property_contexts" 2>/dev/null; then
-        # The problematic entry is currently present in system_ext.
-        # Check if we need to remove the vendor duplicate.
-        if grep -q "^$e.*" "$WORK_DIR/vendor/etc/selinux/vendor_property_contexts" 2>/dev/null; then
+    if grep -q "^$e.*" \
+        "$WORK_DIR/$(GET_SYSTEM_EXT)/etc/selinux/system_ext_property_contexts" 2>/dev/null; then
+
+        if grep -q "^$e.*" \
+            "$WORK_DIR/vendor/etc/selinux/vendor_property_contexts" 2>/dev/null; then
+
             PATCHED=true
             LOG "- \"$e\" SELinux duplicate entry found. Removing"
-            sed -i "s/^$e/#SEC_DUPLICATE: $e/g" "$WORK_DIR/vendor/etc/selinux/vendor_property_contexts"
+
+            sed -i "s/^$e/#SEC_DUPLICATE: $e/g" \
+                "$WORK_DIR/vendor/etc/selinux/vendor_property_contexts"
         fi
     fi
 done
 
+# ---------------------------------------------------------
+# Remove duplicate service contexts.
+# ---------------------------------------------------------
+
 for e in $SERVICE_DUPLICATES; do
-    if grep -q "^$e.*" "$WORK_DIR/$(GET_SYSTEM_EXT)/etc/selinux/system_ext_service_contexts" 2>/dev/null; then
-        # The problematic entry is currently present in system_ext.
-        # Check if we need to remove the vendor duplicate.
-        if grep -q "^$e.*" "$WORK_DIR/vendor/etc/selinux/vendor_service_contexts" 2>/dev/null; then
+    if grep -q "^$e.*" \
+        "$WORK_DIR/$(GET_SYSTEM_EXT)/etc/selinux/system_ext_service_contexts" 2>/dev/null; then
+
+        if grep -q "^$e.*" \
+            "$WORK_DIR/vendor/etc/selinux/vendor_service_contexts" 2>/dev/null; then
+
             PATCHED=true
             LOG "- \"$e\" SELinux duplicate service found. Removing"
-            sed -i "s|^$e|#SEC_DUPLICATE: $e|g" "$WORK_DIR/vendor/etc/selinux/vendor_service_contexts"
+
+            sed -i "s|^$e|#SEC_DUPLICATE: $e|g" \
+                "$WORK_DIR/vendor/etc/selinux/vendor_service_contexts"
         fi
     fi
 done
+
+# ---------------------------------------------------------
+# Add missing vendor service contexts.
+# ---------------------------------------------------------
 
 LOG_STEP_IN "- Adding missing vendor service contexts"
 
@@ -446,7 +494,8 @@ _APPEND_SERVICE_FIND()
         return 0
     fi
 
-    _APPEND_CIL_RULE "$FILE" "(allow $SOURCE $TARGET (service_manager (find)))"
+    _APPEND_CIL_RULE "$FILE" \
+        "(allow $SOURCE $TARGET (service_manager (find)))"
 }
 
 _APPEND_HWSERVICE_FIND()
@@ -465,7 +514,8 @@ _APPEND_HWSERVICE_FIND()
         return 0
     fi
 
-    _APPEND_CIL_RULE "$FILE" "(allow $SOURCE $TARGET (hwservice_manager (find)))"
+    _APPEND_CIL_RULE "$FILE" \
+        "(allow $SOURCE $TARGET (hwservice_manager (find)))"
 }
 
 _APPEND_PROCESS_ALLOW()
@@ -485,7 +535,8 @@ _APPEND_PROCESS_ALLOW()
         return 0
     fi
 
-    _APPEND_CIL_RULE "$FILE" "(allow $SOURCE $TARGET (process ($PERMS)))"
+    _APPEND_CIL_RULE "$FILE" \
+        "(allow $SOURCE $TARGET (process ($PERMS)))"
 }
 
 SYSTEM_EXT_SEPOLICY="$WORK_DIR/$(GET_SYSTEM_EXT)/etc/selinux/system_ext_sepolicy.cil"
@@ -498,10 +549,14 @@ for SYSTEM_EXT_SEAPP in \
     "$WORK_DIR/system_ext/etc/selinux/system_ext_seapp_contexts" \
     "$WORK_DIR/system/system_ext/etc/selinux/system_ext_seapp_contexts" \
     "$WORK_DIR/system/system/system_ext/etc/selinux/system_ext_seapp_contexts"; do
+
     _APPEND_SEAPP_CONTEXT "$SYSTEM_EXT_SEAPP" "$SYSTEM_EXT_SEAPP_RULE"
 done
 
+# ---------------------------------------------------------
 # Restore missing Samsung and vendor service context entries.
+# ---------------------------------------------------------
+
 _APPEND_CONTEXT "$WORK_DIR/vendor/etc/selinux/vendor_service_contexts" \
     "vendor.samsung.hardware.security.vaultkeeper.ISehVaultKeeper/default" \
     "VaultKeeper_service"
@@ -558,6 +613,10 @@ _APPEND_CONTEXT "$WORK_DIR/system/system/etc/selinux/plat_service_contexts" \
     "android.hardware.bluetooth.ranging.IBluetoothChannelSounding/samsung" \
     "hal_bluetooth_service"
 
+# ---------------------------------------------------------
+# Additional property and service permissions.
+# ---------------------------------------------------------
+
 _APPEND_PROP_ALLOW "$SYSTEM_EXT_SEPOLICY" "emservice" "vendor_em_tstate_prop"
 _APPEND_PROP_ALLOW "$SYSTEM_EXT_SEPOLICY" "emservice" "em_version_prop"
 _APPEND_PROP_ALLOW "$SYSTEM_EXT_SEPOLICY" "hermesd" "vendor_securehw_prop"
@@ -576,9 +635,150 @@ _APPEND_PROCESS_ALLOW "$SYSTEM_EXT_SEPOLICY" "adbd" "adbd_tradeinmode" "dyntrans
 VENDOR_SEPOLICY="$WORK_DIR/vendor/etc/selinux/vendor_sepolicy.cil"
 
 if _TYPE_EXISTS "heatmap_default" && _TYPE_EXISTS "app_efs_file"; then
-    _APPEND_CIL_RULE "$VENDOR_SEPOLICY" "(allow heatmap_default app_efs_file (dir (search open read getattr)))"
-    _APPEND_CIL_RULE "$VENDOR_SEPOLICY" "(allow heatmap_default app_efs_file (file (open read write getattr lock ioctl map)))"
+    _APPEND_CIL_RULE "$VENDOR_SEPOLICY" \
+        "(allow heatmap_default app_efs_file (dir (search open read getattr)))"
+
+    _APPEND_CIL_RULE "$VENDOR_SEPOLICY" \
+        "(allow heatmap_default app_efs_file (file (open read write getattr lock ioctl map)))"
 fi
+
+# ---------------------------------------------------------
+# SELinux CIL policy compilation check.
+# Non-fatal: compilation errors are logged, build continues.
+# ---------------------------------------------------------
+
+SEPOLICY_COMPILE_CHECK()
+{
+    local SECILC
+    local POLICY_VERSION
+    local PLAT_POLICY
+    local PLAT_MAPPING
+    local PLAT_COMPAT
+    local SYSEXT_POLICY
+    local SYSEXT_MAPPING
+    local SYSEXT_COMPAT
+    local PRODUCT_POLICY
+    local PRODUCT_MAPPING
+    local PRODUCT_COMPAT
+    local VENDOR_POLICY
+    local PLAT_PUB_VERSIONED
+    local ODM_POLICY
+    local TMP_POLICY
+    local COMPILE_LOG
+    local f
+    local -a CMD=()
+
+    SECILC="$(command -v secilc 2>/dev/null || true)"
+
+    if [ -z "$SECILC" ]; then
+        LOGW "secilc not installed; SELinux compilation check skipped"
+        return 0
+    fi
+
+    if [ -z "$CIL_NAME" ]; then
+        LOGW "SELinux mapping version unknown; compilation check skipped"
+        return 0
+    fi
+
+    # The target platform mapping version determines the policy version
+    # used for this best-effort compatibility check.
+    POLICY_VERSION="${CIL_NAME%%.*}"
+
+    if ! [[ "$POLICY_VERSION" =~ ^[0-9]+$ ]]; then
+        LOGW "Invalid SELinux policy version: $CIL_NAME"
+        return 0
+    fi
+
+    PLAT_POLICY="$WORK_DIR/system/system/etc/selinux/plat_sepolicy.cil"
+    PLAT_MAPPING="$WORK_DIR/system/system/etc/selinux/mapping/$CIL_NAME.cil"
+    PLAT_COMPAT="$WORK_DIR/system/system/etc/selinux/mapping/$CIL_NAME.compat.cil"
+
+    SYSEXT_POLICY="$WORK_DIR/$(GET_SYSTEM_EXT)/etc/selinux/system_ext_sepolicy.cil"
+    SYSEXT_MAPPING="$WORK_DIR/$(GET_SYSTEM_EXT)/etc/selinux/mapping/$CIL_NAME.cil"
+    SYSEXT_COMPAT="$WORK_DIR/$(GET_SYSTEM_EXT)/etc/selinux/mapping/$CIL_NAME.compat.cil"
+
+    PRODUCT_POLICY="$WORK_DIR/product/etc/selinux/product_sepolicy.cil"
+    PRODUCT_MAPPING="$WORK_DIR/product/etc/selinux/mapping/$CIL_NAME.cil"
+    PRODUCT_COMPAT="$WORK_DIR/product/etc/selinux/mapping/$CIL_NAME.compat.cil"
+
+    VENDOR_POLICY="$WORK_DIR/vendor/etc/selinux/vendor_sepolicy.cil"
+    PLAT_PUB_VERSIONED="$WORK_DIR/vendor/etc/selinux/plat_pub_versioned.cil"
+    ODM_POLICY="$WORK_DIR/odm/etc/selinux/odm_sepolicy.cil"
+
+    # Check mandatory inputs before invoking the compiler.
+    for f in \
+        "$PLAT_POLICY" \
+        "$PLAT_MAPPING" \
+        "$VENDOR_POLICY" \
+        "$PLAT_PUB_VERSIONED"; do
+
+        if [ ! -s "$f" ]; then
+            LOGW "Required SELinux compiler input missing: ${f#$WORK_DIR/}"
+            return 0
+        fi
+    done
+
+    TMP_POLICY="$(mktemp "${TMPDIR:-/tmp}/berkyt-sepolicy.XXXXXX")" || {
+        LOGW "Could not create temporary SELinux policy output"
+        return 0
+    }
+
+    COMPILE_LOG="${TMP_POLICY}.log"
+
+    CMD=(
+        "$SECILC"
+        -m
+        -M true
+        -G
+        -c "$POLICY_VERSION"
+        -o "$TMP_POLICY"
+        -f /dev/null
+        "$PLAT_POLICY"
+        "$PLAT_MAPPING"
+    )
+
+    # Optional platform compatibility mapping.
+    [ -s "$PLAT_COMPAT" ] && CMD+=("$PLAT_COMPAT")
+
+    # Optional system_ext policy and mappings.
+    [ -s "$SYSEXT_POLICY" ] && CMD+=("$SYSEXT_POLICY")
+    [ -s "$SYSEXT_MAPPING" ] && CMD+=("$SYSEXT_MAPPING")
+    [ -s "$SYSEXT_COMPAT" ] && CMD+=("$SYSEXT_COMPAT")
+
+    # Optional product policy and mappings.
+    [ -s "$PRODUCT_POLICY" ] && CMD+=("$PRODUCT_POLICY")
+    [ -s "$PRODUCT_MAPPING" ] && CMD+=("$PRODUCT_MAPPING")
+    [ -s "$PRODUCT_COMPAT" ] && CMD+=("$PRODUCT_COMPAT")
+
+    # Vendor and public platform policy.
+    CMD+=("$PLAT_PUB_VERSIONED")
+    CMD+=("$VENDOR_POLICY")
+
+    # Optional ODM policy.
+    [ -s "$ODM_POLICY" ] && CMD+=("$ODM_POLICY")
+
+    LOG "- Checking SELinux CIL policy compilation (version $POLICY_VERSION)"
+
+    if "${CMD[@]}" >"$COMPILE_LOG" 2>&1; then
+        LOG "- SELinux CIL policy compilation check passed"
+
+        if [ -s "$COMPILE_LOG" ]; then
+            cat "$COMPILE_LOG"
+        fi
+    else
+        LOGW "SELinux CIL policy compilation check FAILED (non-fatal)"
+        echo "========== SELINUX COMPILER OUTPUT =========="
+        cat "$COMPILE_LOG"
+        echo "============================================="
+    fi
+
+    rm -f "$TMP_POLICY" "$COMPILE_LOG"
+
+    return 0
+}
+
+# Run after all SELinux policy and context modifications.
+SEPOLICY_COMPILE_CHECK
 
 LOG_STEP_OUT
 
@@ -598,3 +798,4 @@ unset -f _APPEND_CONTEXT _APPEND_SEAPP_CONTEXT
 unset -f _APPEND_PROP_ALLOW _APPEND_CIL_RULE
 unset -f _APPEND_SERVICE_FIND _APPEND_HWSERVICE_FIND
 unset -f _APPEND_PROCESS_ALLOW
+unset -f SEPOLICY_COMPILE_CHECK

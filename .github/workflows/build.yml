@@ -306,6 +306,59 @@ jobs:
 
           echo "=== SELinux export manifest ==="
           cat "$EXPORT_DIR/manifest.txt"
+          
+      - name: Inspect SELinux policy versions
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          EXPORT_DIR="$GITHUB_WORKSPACE/out/selinux-audit"
+
+          for SIDE in donor target; do
+            ROOT="$EXPORT_DIR/$SIDE"
+
+            echo
+            echo "======================================"
+            echo " SELinux inspection: $SIDE"
+            echo "======================================"
+
+            if [[ ! -d "$ROOT" ]]; then
+              echo "::error::Missing SELinux export: $ROOT"
+              exit 1
+            fi
+
+            echo "--- SELinux directories ---"
+            find "$ROOT" -type d -path '*/etc/selinux' -print
+
+            echo
+            echo "--- Policy and mapping files ---"
+
+            find "$ROOT" -type f \( \
+              -name '*.cil' -o \
+              -name '*sepolicy*vers*' -o \
+              -name 'plat_pub_policy.cil' \
+            \) -print | sort
+
+            echo
+            echo "--- Version metadata ---"
+
+            find "$ROOT" -type f \( \
+              -name '*sepolicy*vers*' -o \
+              -name 'plat_sepolicy.cil' -o \
+              -name 'plat_pub_versioned.cil' \
+            \) -print0 |
+            while IFS= read -r -d '' FILE; do
+              echo
+              echo "FILE: ${FILE#$ROOT/}"
+              stat -c 'SIZE: %s bytes' "$FILE"
+
+              if [[ "$FILE" == *vers* ]]; then
+                head -c 512 "$FILE"
+                echo
+              fi
+            done
+          done
+
 
       - name: Build FlopKernel 5.4
         if: >-

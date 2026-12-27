@@ -211,21 +211,6 @@ jobs:
           echo "$LDD_OUTPUT"
 
           if echo "$LDD_OUTPUT" | grep -q "not found"; then
-          echo "::error::secilc has missing shared library dependencies."
-          exit 1
-          fi
-               
-          if [[ ! -x "$TOOLS/bin/secilc" ]]; then
-            echo "::error::secilc is not executable."
-          exit 1
-          fi
-
-          echo "=== Checking secilc runtime dependencies ==="
-
-          LDD_OUTPUT="$(ldd "$TOOLS/bin/secilc" 2>&1)"
-          echo "$LDD_OUTPUT"
-
-          if echo "$LDD_OUTPUT" | grep -q "not found"; then
             echo "::error::secilc has missing shared library dependencies."
             exit 1
           fi

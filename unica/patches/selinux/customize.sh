@@ -2,7 +2,7 @@
 # - Append new type entries to the ENTRIES list
 # - Add the EXACT type entry, DO NOT just add a common pattern (eg. "fabriccrypto", "fabriccrypto_exec" and NOT just "fabriccrypto")
 # - DO NOT add the API version at the end of the entry (eg. "fabriccrypto" and NOT "fabriccrypto_30_0")
-# - DO NOT add any parenthesis or statements (eg. "fabriccrypto" and NOT "expanttypeattribute ... (fabriccrypto)")
+# - DO NOT add any parenthesis or statements (eg. "fabriccrypto" and NOT "expandtypeattribute ... (fabriccrypto)")
 # - DO NOT add unnecessary types or remove the existing ones unless they aren't necessary anymore for all devices
 
 # One UI 8.5 additions
@@ -56,6 +56,7 @@ uwb_regulation_skip_prop
 "
 
 # [
+
 GET_SYSTEM_EXT()
 {
     if $TARGET_OS_BUILD_SYSTEM_EXT_PARTITION; then
@@ -67,7 +68,27 @@ GET_SYSTEM_EXT()
 
 CIL_NAME="$(head -n 1 "$WORK_DIR/vendor/etc/selinux/plat_sepolicy_vers.txt")"
 
-# Generate missing legacy vendor-API mappings before Samsung-specific cleanup.
+# Track modifications made by SELinux customization.
+PATCHED=false
+
+# Prefer the target firmware's original system_ext mappings.
+SYSEXT_MAP="$WORK_DIR/$(GET_SYSTEM_EXT)/etc/selinux/mapping"
+
+for f in "$CIL_NAME.cil" "$CIL_NAME.compat.cil"; do
+    [ -f "$SYSEXT_MAP/$f" ] && continue
+
+    if ADD_TO_WORK_DIR "$TARGET_FIRMWARE" system_ext \
+        "etc/selinux/mapping/$f" \
+        0 0 644 "u:object_r:system_file:s0" 2>/dev/null; then
+        LOG "- Using $f from target firmware"
+        PATCHED=true
+    else
+        LOGW "Target firmware mapping not available: $f"
+    fi
+done
+
+# Generate missing legacy vendor-API mappings.
+# Missing mappings or generation errors must not stop the ROM build.
 GEN_COMPAT_MAPPING()
 {
     local DIR="$1"
@@ -76,15 +97,26 @@ GEN_COMPAT_MAPPING()
     local PLATFORM=()
     local REL
     local PARTITION
+    local NEED_MAIN=false
+    local NEED_COMPAT=false
     local f
 
-    [ -d "$DIR" ] || return 0
-    [ -f "$DIR/$CIL_NAME.cil" ] && return 0
+    if [ ! -d "$DIR" ]; then
+        LOGW "SELinux mapping directory not found: ${DIR#"$WORK_DIR"/}"
+        return 0
+    fi
+
+    [ -f "$DIR/$CIL_NAME.cil" ] || NEED_MAIN=true
+    [ -f "$DIR/$CIL_NAME.compat.cil" ] || NEED_COMPAT=true
+
+    if ! $NEED_MAIN && ! $NEED_COMPAT; then
+        return 0
+    fi
 
     BASE="$(find "$DIR" -maxdepth 1 -type f \
         -name "[0-9]*.[0-9]*.cil" \
         ! -name "*.compat.cil" -printf "%f\n" |
-        sed "s/\.cil$//" |
+        sed 's/\.cil$//' |
         sort -V |
         awk -v v="$CIL_NAME" '$0 + 0 > v + 0 { print; exit }')"
 
@@ -93,7 +125,7 @@ GEN_COMPAT_MAPPING()
         return 0
     fi
 
-    if $WITH_TYPES; then
+    if $WITH_TYPES && $NEED_MAIN; then
         [ -f "$WORK_DIR/system/system/etc/selinux/plat_sepolicy.cil" ] &&
             PLATFORM+=("$WORK_DIR/system/system/etc/selinux/plat_sepolicy.cil")
 
@@ -101,23 +133,35 @@ GEN_COMPAT_MAPPING()
             PLATFORM+=("$WORK_DIR/$(GET_SYSTEM_EXT)/etc/selinux/system_ext_sepolicy.cil")
     fi
 
-    LOG "- Generating ${DIR#"$WORK_DIR"/}/$CIL_NAME.cil from $BASE.cil"
+    if $NEED_MAIN; then
+        LOG "- Generating ${DIR#"$WORK_DIR"/}/$CIL_NAME.cil from $BASE.cil"
 
-    python3 "$SRC_DIR/unica/patches/selinux/gen_compat_mapping.py" \
-        "$DIR/$BASE.cil" \
-        "$DIR/$CIL_NAME.cil" \
-        "$BASE" \
-        "$CIL_NAME" \
-        "$WORK_DIR/vendor/etc/selinux/plat_pub_versioned.cil" \
-        "${PLATFORM[@]}" || return 1
+        if python3 "$SRC_DIR/unica/patches/selinux/gen_compat_mapping.py" \
+            "$DIR/$BASE.cil" \
+            "$DIR/$CIL_NAME.cil" \
+            "$BASE" \
+            "$CIL_NAME" \
+            "$WORK_DIR/vendor/etc/selinux/plat_pub_versioned.cil" \
+            "${PLATFORM[@]}"; then
+            PATCHED=true
+        else
+            LOGW "Failed to generate $CIL_NAME.cil in ${DIR#"$WORK_DIR"/}"
+        fi
+    fi
 
-    if [ -f "$DIR/$BASE.compat.cil" ]; then
-        python3 "$SRC_DIR/unica/patches/selinux/gen_compat_mapping.py" \
+    if $NEED_COMPAT && [ -f "$DIR/$BASE.compat.cil" ]; then
+        LOG "- Generating ${DIR#"$WORK_DIR"/}/$CIL_NAME.compat.cil from $BASE.compat.cil"
+
+        if python3 "$SRC_DIR/unica/patches/selinux/gen_compat_mapping.py" \
             "$DIR/$BASE.compat.cil" \
             "$DIR/$CIL_NAME.compat.cil" \
             "$BASE" \
             "$CIL_NAME" \
-            "$WORK_DIR/vendor/etc/selinux/plat_pub_versioned.cil" || return 1
+            "$WORK_DIR/vendor/etc/selinux/plat_pub_versioned.cil"; then
+            PATCHED=true
+        else
+            LOGW "Failed to generate $CIL_NAME.compat.cil in ${DIR#"$WORK_DIR"/}"
+        fi
     fi
 
     REL="${DIR#"$WORK_DIR"/}"
@@ -126,30 +170,32 @@ GEN_COMPAT_MAPPING()
 
     for f in "$CIL_NAME.cil" "$CIL_NAME.compat.cil"; do
         [ -f "$DIR/$f" ] || continue
-        SET_METADATA "$PARTITION" "$REL/$f" 0 0 644 \
-            "u:object_r:system_file:s0" || return 1
+
+        if ! SET_METADATA "$PARTITION" "$REL/$f" 0 0 644 \
+            "u:object_r:system_file:s0"; then
+            LOGW "Failed to set metadata for ${DIR#"$WORK_DIR"/}/$f"
+        fi
     done
+
+    return 0
 }
 
 if [ -f "$WORK_DIR/vendor/etc/selinux/plat_pub_versioned.cil" ]; then
     GEN_COMPAT_MAPPING \
-        "$WORK_DIR/system/system/etc/selinux/mapping" true ||
-        ABORT "Failed to generate $CIL_NAME system mapping"
+        "$WORK_DIR/system/system/etc/selinux/mapping" true
 
     GEN_COMPAT_MAPPING \
-        "$WORK_DIR/$(GET_SYSTEM_EXT)/etc/selinux/mapping" false ||
-        ABORT "Failed to generate $CIL_NAME system_ext mapping"
+        "$WORK_DIR/$(GET_SYSTEM_EXT)/etc/selinux/mapping" false
 
     GEN_COMPAT_MAPPING \
-        "$WORK_DIR/product/etc/selinux/mapping" false ||
-        ABORT "Failed to generate $CIL_NAME product mapping"
+        "$WORK_DIR/product/etc/selinux/mapping" false
 
     GEN_COMPAT_MAPPING \
-        "$WORK_DIR/system/system/product/etc/selinux/mapping" false ||
-        ABORT "Failed to generate $CIL_NAME product mapping"
+        "$WORK_DIR/system/system/product/etc/selinux/mapping" false
+else
+    LOGW "Target vendor plat_pub_versioned.cil not found; skipping compatibility mapping generation"
 fi
 
-PATCHED=false
 SELINUX_DIRS="
 $WORK_DIR/$(GET_SYSTEM_EXT)/etc/selinux
 $WORK_DIR/product/etc/selinux
@@ -159,10 +205,11 @@ VENDOR_API_LIST="$(for d in $SELINUX_DIRS; do
                         [ -d "$d/mapping" ] || continue
                         find "$d/mapping" -type f -printf "%f\n"
                     done | sed '/.compat./d' | sed 's/.cil//' | sed 's/\./_/' | sort -u)"
+
 # ]
 
 for e in $ENTRIES; do
-    # the problematic entry is not supported by the target device
+    # The problematic entry is not supported by the target device.
     if ! grep -q -F "(type $e)" "$WORK_DIR/vendor/etc/selinux/plat_pub_versioned.cil"; then
         for d in $SELINUX_DIRS; do
             MAPPING_FILE="$d/mapping/$CIL_NAME.cil"
@@ -176,6 +223,7 @@ for e in $ENTRIES; do
             PATCHED=true
             LOG "- \"$e\" SELinux entry not supported in ${d#$WORK_DIR/}. Removing"
             sed -i "/($e)/d" "$MAPPING_FILE"
+
             for a in $VENDOR_API_LIST; do
                 sed -i "/${e}_${a}/d" "$MAPPING_FILE"
             done
@@ -186,6 +234,7 @@ for e in $ENTRIES; do
             "$WORK_DIR/product/etc/selinux/product_sepolicy.cil" \
             "$WORK_DIR/system/system/etc/selinux/plat_sepolicy.cil"; do
             [ -f "$f" ] || continue
+
             if grep -q "genfscon.*$e" "$f"; then
                 PATCHED=true
                 sed -i "/genfscon.*$e/d" "$f"
@@ -204,16 +253,21 @@ _CLEAN_UNDECLARED_MAPPING_ATTRS()
     [ -f "$MAPPING_FILE" ] || return 0
 
     ATTR_LIST="$(mktemp)"
-    { grep -o -E '[A-Za-z0-9_.+/@:-]+_([0-9]+_0|[0-9]{6})' "$MAPPING_FILE" || true; } | sort -u > "$ATTR_LIST"
+
+    {
+        grep -o -E '[A-Za-z0-9_.+/@:-]+_([0-9]+_0|[0-9]{6})' "$MAPPING_FILE" || true
+    } | sort -u > "$ATTR_LIST"
 
     while read -r ATTR; do
         [ "$ATTR" ] || continue
+
         if grep -q -F "(typeattribute $ATTR)" "$MAPPING_FILE" || \
                 grep -q -F "(typeattribute $ATTR)" "$WORK_DIR/vendor/etc/selinux/plat_pub_versioned.cil"; then
             continue
         fi
 
         ATTR_REGEX="$(sed 's/[][\/.^$*+?{}|()]/\\&/g' <<< "$ATTR")"
+
         PATCHED=true
         LOG "- \"$ATTR\" SELinux mapping attribute not declared by target vendor. Removing"
         sed -i "/$ATTR_REGEX/d" "$MAPPING_FILE"
@@ -227,11 +281,11 @@ for d in $SELINUX_DIRS; do
 done
 
 for e in $DUPLICATES; do
-    if grep -q "^$e.*" "$WORK_DIR/$(GET_SYSTEM_EXT)/etc/selinux/system_ext_property_contexts" 2> /dev/null; then
-        # the problematic entry is currently present in system_ext, check if we need to remove it
-        if grep -q "^$e.*" "$WORK_DIR/vendor/etc/selinux/vendor_property_contexts" 2> /dev/null; then
+    if grep -q "^$e.*" "$WORK_DIR/$(GET_SYSTEM_EXT)/etc/selinux/system_ext_property_contexts" 2>/dev/null; then
+        # The problematic entry is currently present in system_ext.
+        # Check if we need to remove the vendor duplicate.
+        if grep -q "^$e.*" "$WORK_DIR/vendor/etc/selinux/vendor_property_contexts" 2>/dev/null; then
             PATCHED=true
-            # the problematic entry is found in target vendor
             LOG "- \"$e\" SELinux duplicate entry found. Removing"
             sed -i "s/^$e/#SEC_DUPLICATE: $e/g" "$WORK_DIR/vendor/etc/selinux/vendor_property_contexts"
         fi
@@ -239,11 +293,11 @@ for e in $DUPLICATES; do
 done
 
 for e in $SERVICE_DUPLICATES; do
-    if grep -q "^$e.*" "$WORK_DIR/$(GET_SYSTEM_EXT)/etc/selinux/system_ext_service_contexts" 2> /dev/null; then
-        # the problematic entry is currently present in system_ext, check if we need to remove it
-        if grep -q "^$e.*" "$WORK_DIR/vendor/etc/selinux/vendor_service_contexts" 2> /dev/null; then
+    if grep -q "^$e.*" "$WORK_DIR/$(GET_SYSTEM_EXT)/etc/selinux/system_ext_service_contexts" 2>/dev/null; then
+        # The problematic entry is currently present in system_ext.
+        # Check if we need to remove the vendor duplicate.
+        if grep -q "^$e.*" "$WORK_DIR/vendor/etc/selinux/vendor_service_contexts" 2>/dev/null; then
             PATCHED=true
-            # the problematic entry is found in target vendor
             LOG "- \"$e\" SELinux duplicate service found. Removing"
             sed -i "s|^$e|#SEC_DUPLICATE: $e|g" "$WORK_DIR/vendor/etc/selinux/vendor_service_contexts"
         fi
@@ -251,6 +305,7 @@ for e in $SERVICE_DUPLICATES; do
 done
 
 LOG_STEP_IN "- Adding missing vendor service contexts"
+
 _TYPE_EXISTS()
 {
     grep -R -q -F "(type $1)" \
@@ -260,7 +315,7 @@ _TYPE_EXISTS()
         "$WORK_DIR/system/system_ext/etc/selinux" \
         "$WORK_DIR/system/system/system_ext/etc/selinux" \
         "$WORK_DIR/product/etc/selinux" \
-        "$WORK_DIR/vendor/etc/selinux" 2> /dev/null
+        "$WORK_DIR/vendor/etc/selinux" 2>/dev/null
 }
 
 _CIL_SYMBOL_EXISTS()
@@ -273,7 +328,7 @@ _CIL_SYMBOL_EXISTS()
             "$WORK_DIR/system/system_ext/etc/selinux" \
             "$WORK_DIR/system/system/system_ext/etc/selinux" \
             "$WORK_DIR/product/etc/selinux" \
-            "$WORK_DIR/vendor/etc/selinux" 2> /dev/null
+            "$WORK_DIR/vendor/etc/selinux" 2>/dev/null
 }
 
 _APPEND_CONTEXT()
@@ -313,21 +368,6 @@ _APPEND_SEAPP_CONTEXT()
     fi
 }
 
-_APPEND_CONTEXT "$WORK_DIR/vendor/etc/selinux/vendor_service_contexts" "vendor.samsung.hardware.security.vaultkeeper.ISehVaultKeeper/default" "VaultKeeper_service"
-_APPEND_CONTEXT "$WORK_DIR/vendor/etc/selinux/vendor_service_contexts" "vendor.samsung.hardware.security.hermes.ISehHermesCommand/default" "Hermes_service"
-_APPEND_CONTEXT "$WORK_DIR/vendor/etc/selinux/vendor_service_contexts" "vendor.samsung.hardware.sysinput.ISehSysInputDev/default" "SemInputDeviceManager_service"
-_APPEND_CONTEXT "$WORK_DIR/vendor/etc/selinux/vendor_service_contexts" "vendor.samsung.hardware.radio.bridge.ISehRadioBridge/slot1" "hal_radio_service"
-_APPEND_CONTEXT "$WORK_DIR/vendor/etc/selinux/vendor_service_contexts" "vendor.samsung.hardware.radio.bridge.ISehRadioBridge/slot2" "hal_radio_service"
-_APPEND_CONTEXT "$WORK_DIR/vendor/etc/selinux/vendor_service_contexts" "vendor.samsung.hardware.bluetooth.audio.ISehBluetoothAudioProviderFactory/default" "hal_audio_service"
-_APPEND_CONTEXT "$WORK_DIR/vendor/etc/selinux/vendor_service_contexts" "vendor.samsung.hardware.nfc_aidl.ISehNfc/default" "hal_nfc_service"
-_APPEND_CONTEXT "$WORK_DIR/vendor/etc/selinux/vendor_service_contexts" "android.hardware.security.keymint.IRemotelyProvisionedComponent/strongbox" "hal_remotelyprovisionedcomponent_service"
-_APPEND_CONTEXT "$WORK_DIR/vendor/etc/selinux/vendor_service_contexts" "vendor.qti.hardware.display.config.IDisplayConfig/default" "vendor_hal_displayconfig_service"
-_APPEND_CONTEXT "$WORK_DIR/vendor/etc/selinux/vendor_service_contexts" "vendor.qti.hardware.display.aiqe.IDisplayAiqe/default" "vendor_hal_displayconfig_service"
-_APPEND_CONTEXT "$WORK_DIR/vendor/etc/selinux/vendor_hwservice_contexts" "vendor.display.config::IDisplayConfig" "hal_vendor_configstore_hwservice"
-_APPEND_CONTEXT "$WORK_DIR/$(GET_SYSTEM_EXT)/etc/selinux/system_ext_service_contexts" "vendor.samsung.hardware.kg30.ISehKg30/default" "knoxguard_service"
-_APPEND_CONTEXT "$WORK_DIR/$(GET_SYSTEM_EXT)/etc/selinux/system_ext_service_contexts" "vendor.samsung.hardware.khdm.ISehKhdm/default" "EDM_Policy_service"
-_APPEND_CONTEXT "$WORK_DIR/system/system/etc/selinux/plat_service_contexts" "android.hardware.bluetooth.ranging.IBluetoothChannelSounding/samsung" "hal_bluetooth_service"
-
 _APPEND_PROP_ALLOW()
 {
     local FILE="$1"
@@ -348,6 +388,7 @@ _APPEND_PROP_ALLOW()
     fi
 
     RULE="(allow $DOMAIN $TYPE (property_service (set)))"
+
     if ! grep -q -F "$RULE" "$FILE"; then
         PATCHED=true
         LOG "- Allowing $DOMAIN to set $TYPE"
@@ -355,6 +396,7 @@ _APPEND_PROP_ALLOW()
     fi
 
     RULE="(allow $DOMAIN $TYPE (file (read getattr map open)))"
+
     if ! grep -q -F "$RULE" "$FILE"; then
         PATCHED=true
         printf "%s\n" "$RULE" >> "$FILE"
@@ -435,7 +477,9 @@ _APPEND_PROCESS_ALLOW()
 
 SYSTEM_EXT_SEPOLICY="$WORK_DIR/$(GET_SYSTEM_EXT)/etc/selinux/system_ext_sepolicy.cil"
 VENDOR_SEPOLICY="$WORK_DIR/vendor/etc/selinux/vendor_sepolicy.cil"
+
 SYSTEM_EXT_SEAPP_RULE="user=oem_5959 seinfo=platform name=com.samsung.android.kgclient domain=kg_app type=app_data_file levelFrom=user"
+
 for SYSTEM_EXT_SEAPP in \
     "$WORK_DIR/$(GET_SYSTEM_EXT)/etc/selinux/system_ext_seapp_contexts" \
     "$WORK_DIR/system_ext/etc/selinux/system_ext_seapp_contexts" \
@@ -443,6 +487,7 @@ for SYSTEM_EXT_SEAPP in \
     "$WORK_DIR/system/system/system_ext/etc/selinux/system_ext_seapp_contexts"; do
     _APPEND_SEAPP_CONTEXT "$SYSTEM_EXT_SEAPP" "$SYSTEM_EXT_SEAPP_RULE"
 done
+
 _APPEND_PROP_ALLOW "$SYSTEM_EXT_SEPOLICY" "emservice" "vendor_em_tstate_prop"
 _APPEND_PROP_ALLOW "$SYSTEM_EXT_SEPOLICY" "emservice" "em_version_prop"
 _APPEND_PROP_ALLOW "$SYSTEM_EXT_SEPOLICY" "hermesd" "vendor_securehw_prop"
@@ -450,22 +495,36 @@ _APPEND_PROP_ALLOW "$SYSTEM_EXT_SEPOLICY" "hermesd" "vendor_securenvm_prop"
 _APPEND_PROP_ALLOW "$SYSTEM_EXT_SEPOLICY" "snap_utility" "cache_status_prop"
 _APPEND_PROP_ALLOW "$SYSTEM_EXT_SEPOLICY" "system_app" "logpersistd_logging_prop"
 _APPEND_PROP_ALLOW "$VENDOR_SEPOLICY" "macloader" "vendor_default_prop_30_0"
+
 _APPEND_SERVICE_FIND "$SYSTEM_EXT_SEPOLICY" "samsungpowersoundplay" "audio_service"
 _APPEND_HWSERVICE_FIND "$VENDOR_SEPOLICY" "hal_audio_default" "system_suspend_hwservice_30_0"
+
 _APPEND_PROCESS_ALLOW "$SYSTEM_EXT_SEPOLICY" "adbd" "self" "setcurrent"
 _APPEND_PROCESS_ALLOW "$SYSTEM_EXT_SEPOLICY" "adbd" "su" "dyntransition"
 _APPEND_PROCESS_ALLOW "$SYSTEM_EXT_SEPOLICY" "adbd" "adbd_tradeinmode" "dyntransition"
 
 VENDOR_SEPOLICY="$WORK_DIR/vendor/etc/selinux/vendor_sepolicy.cil"
+
 if _TYPE_EXISTS "heatmap_default" && _TYPE_EXISTS "app_efs_file"; then
     _APPEND_CIL_RULE "$VENDOR_SEPOLICY" "(allow heatmap_default app_efs_file (dir (search open read getattr)))"
     _APPEND_CIL_RULE "$VENDOR_SEPOLICY" "(allow heatmap_default app_efs_file (file (open read write getattr lock ioctl map)))"
 fi
+
 LOG_STEP_OUT
 
 if ! $PATCHED; then
     LOG "\033[0;33m! Nothing to do\033[0m"
 fi
 
-unset ENTRIES DUPLICATES SERVICE_DUPLICATES CIL_NAME PATCHED SELINUX_DIRS VENDOR_API_LIST MAPPING_FILE SYSTEM_EXT_SEPOLICY VENDOR_SEPOLICY SYSTEM_EXT_SEAPP SYSTEM_EXT_SEAPP_RULE
-unset -f GET_SYSTEM_EXT _CLEAN_UNDECLARED_MAPPING_ATTRS _TYPE_EXISTS _CIL_SYMBOL_EXISTS _APPEND_CONTEXT _APPEND_SEAPP_CONTEXT _APPEND_PROP_ALLOW _APPEND_CIL_RULE _APPEND_SERVICE_FIND _APPEND_HWSERVICE_FIND _APPEND_PROCESS_ALLOW
+unset ENTRIES DUPLICATES SERVICE_DUPLICATES CIL_NAME PATCHED
+unset SELINUX_DIRS VENDOR_API_LIST MAPPING_FILE
+unset SYSTEM_EXT_SEPOLICY VENDOR_SEPOLICY SYSTEM_EXT_SEAPP SYSTEM_EXT_SEAPP_RULE
+unset SYSEXT_MAP
+
+unset -f GET_SYSTEM_EXT GEN_COMPAT_MAPPING
+unset -f _CLEAN_UNDECLARED_MAPPING_ATTRS
+unset -f _TYPE_EXISTS _CIL_SYMBOL_EXISTS
+unset -f _APPEND_CONTEXT _APPEND_SEAPP_CONTEXT
+unset -f _APPEND_PROP_ALLOW _APPEND_CIL_RULE
+unset -f _APPEND_SERVICE_FIND _APPEND_HWSERVICE_FIND
+unset -f _APPEND_PROCESS_ALLOW

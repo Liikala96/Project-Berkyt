@@ -220,14 +220,29 @@ jobs:
           exit 1
           fi
 
-       if [[ ! -f "$TOOLS/lib/libsepol.so.2" ]]; then
-        echo "::error::libsepol.so.2 is missing."
-       exit 1
-       fi
+          echo "=== Checking secilc runtime dependencies ==="
 
-       echo "BERKYT_SECILC=$TOOLS/bin/secilc" >> "$GITHUB_ENV"
+          LDD_OUTPUT="$(ldd "$TOOLS/bin/secilc" 2>&1)"
+          echo "$LDD_OUTPUT"
 
-       echo "SELinux CIL compiler ready."
+          if echo "$LDD_OUTPUT" | grep -q "not found"; then
+            echo "::error::secilc has missing shared library dependencies."
+            exit 1
+          fi
+
+          if [[ ! -x "$TOOLS/bin/secilc" ]]; then
+            echo "::error::secilc is not executable."
+            exit 1
+          fi
+
+          if [[ ! -f "$TOOLS/lib/libsepol.so.2" ]]; then
+            echo "::error::libsepol.so.2 is missing."
+            exit 1
+          fi
+
+          echo "BERKYT_SECILC=$TOOLS/bin/secilc" >> "$GITHUB_ENV"
+
+          echo "SELinux CIL compiler ready."
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4

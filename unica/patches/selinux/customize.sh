@@ -71,6 +71,23 @@ CIL_NAME="$(head -n 1 "$WORK_DIR/vendor/etc/selinux/plat_sepolicy_vers.txt")"
 # Track modifications made by SELinux customization.
 PATCHED=false
 
+# Prefer the target firmware's original plat mappings.
+# Generate compatibility mappings only when the target mapping is unavailable.
+PLAT_MAP="$WORK_DIR/system/system/etc/selinux/mapping"
+
+for f in "$CIL_NAME.cil" "$CIL_NAME.compat.cil"; do
+    [ -f "$PLAT_MAP/$f" ] && continue
+
+    if ADD_TO_WORK_DIR "$TARGET_FIRMWARE" system \
+        "etc/selinux/mapping/$f" \
+        0 0 644 "u:object_r:system_file:s0" 2>/dev/null; then
+        LOG "- Using $f (plat) from target firmware"
+        PATCHED=true
+    else
+        LOGW "Target firmware plat mapping not available: $f"
+    fi
+done
+
 # Prefer the target firmware's original system_ext mappings.
 SYSEXT_MAP="$WORK_DIR/$(GET_SYSTEM_EXT)/etc/selinux/mapping"
 
@@ -80,10 +97,10 @@ for f in "$CIL_NAME.cil" "$CIL_NAME.compat.cil"; do
     if ADD_TO_WORK_DIR "$TARGET_FIRMWARE" system_ext \
         "etc/selinux/mapping/$f" \
         0 0 644 "u:object_r:system_file:s0" 2>/dev/null; then
-        LOG "- Using $f from target firmware"
+        LOG "- Using $f (system_ext) from target firmware"
         PATCHED=true
     else
-        LOGW "Target firmware mapping not available: $f"
+        LOGW "Target firmware system_ext mapping not available: $f"
     fi
 done
 
@@ -181,17 +198,13 @@ GEN_COMPAT_MAPPING()
 }
 
 if [ -f "$WORK_DIR/vendor/etc/selinux/plat_pub_versioned.cil" ]; then
+    # Plat mapping: target firmware first, generation only as fallback.
     GEN_COMPAT_MAPPING \
         "$WORK_DIR/system/system/etc/selinux/mapping" true
 
+    # System_ext mapping: target firmware first, generation only as fallback.
     GEN_COMPAT_MAPPING \
         "$WORK_DIR/$(GET_SYSTEM_EXT)/etc/selinux/mapping" false
-
-    GEN_COMPAT_MAPPING \
-        "$WORK_DIR/product/etc/selinux/mapping" false
-
-    GEN_COMPAT_MAPPING \
-        "$WORK_DIR/system/system/product/etc/selinux/mapping" false
 else
     LOGW "Target vendor plat_pub_versioned.cil not found; skipping compatibility mapping generation"
 fi
@@ -488,6 +501,63 @@ for SYSTEM_EXT_SEAPP in \
     _APPEND_SEAPP_CONTEXT "$SYSTEM_EXT_SEAPP" "$SYSTEM_EXT_SEAPP_RULE"
 done
 
+# Restore missing Samsung and vendor service context entries.
+_APPEND_CONTEXT "$WORK_DIR/vendor/etc/selinux/vendor_service_contexts" \
+    "vendor.samsung.hardware.security.vaultkeeper.ISehVaultKeeper/default" \
+    "VaultKeeper_service"
+
+_APPEND_CONTEXT "$WORK_DIR/vendor/etc/selinux/vendor_service_contexts" \
+    "vendor.samsung.hardware.security.hermes.ISehHermesCommand/default" \
+    "Hermes_service"
+
+_APPEND_CONTEXT "$WORK_DIR/vendor/etc/selinux/vendor_service_contexts" \
+    "vendor.samsung.hardware.sysinput.ISehSysInputDev/default" \
+    "SemInputDeviceManager_service"
+
+_APPEND_CONTEXT "$WORK_DIR/vendor/etc/selinux/vendor_service_contexts" \
+    "vendor.samsung.hardware.radio.bridge.ISehRadioBridge/slot1" \
+    "hal_radio_service"
+
+_APPEND_CONTEXT "$WORK_DIR/vendor/etc/selinux/vendor_service_contexts" \
+    "vendor.samsung.hardware.radio.bridge.ISehRadioBridge/slot2" \
+    "hal_radio_service"
+
+_APPEND_CONTEXT "$WORK_DIR/vendor/etc/selinux/vendor_service_contexts" \
+    "vendor.samsung.hardware.bluetooth.audio.ISehBluetoothAudioProviderFactory/default" \
+    "hal_audio_service"
+
+_APPEND_CONTEXT "$WORK_DIR/vendor/etc/selinux/vendor_service_contexts" \
+    "vendor.samsung.hardware.nfc_aidl.ISehNfc/default" \
+    "hal_nfc_service"
+
+_APPEND_CONTEXT "$WORK_DIR/vendor/etc/selinux/vendor_service_contexts" \
+    "android.hardware.security.keymint.IRemotelyProvisionedComponent/strongbox" \
+    "hal_remotelyprovisionedcomponent_service"
+
+_APPEND_CONTEXT "$WORK_DIR/vendor/etc/selinux/vendor_service_contexts" \
+    "vendor.qti.hardware.display.config.IDisplayConfig/default" \
+    "vendor_hal_displayconfig_service"
+
+_APPEND_CONTEXT "$WORK_DIR/vendor/etc/selinux/vendor_service_contexts" \
+    "vendor.qti.hardware.display.aiqe.IDisplayAiqe/default" \
+    "vendor_hal_displayconfig_service"
+
+_APPEND_CONTEXT "$WORK_DIR/vendor/etc/selinux/vendor_hwservice_contexts" \
+    "vendor.display.config::IDisplayConfig" \
+    "hal_vendor_configstore_hwservice"
+
+_APPEND_CONTEXT "$WORK_DIR/$(GET_SYSTEM_EXT)/etc/selinux/system_ext_service_contexts" \
+    "vendor.samsung.hardware.kg30.ISehKg30/default" \
+    "knoxguard_service"
+
+_APPEND_CONTEXT "$WORK_DIR/$(GET_SYSTEM_EXT)/etc/selinux/system_ext_service_contexts" \
+    "vendor.samsung.hardware.khdm.ISehKhdm/default" \
+    "EDM_Policy_service"
+
+_APPEND_CONTEXT "$WORK_DIR/system/system/etc/selinux/plat_service_contexts" \
+    "android.hardware.bluetooth.ranging.IBluetoothChannelSounding/samsung" \
+    "hal_bluetooth_service"
+
 _APPEND_PROP_ALLOW "$SYSTEM_EXT_SEPOLICY" "emservice" "vendor_em_tstate_prop"
 _APPEND_PROP_ALLOW "$SYSTEM_EXT_SEPOLICY" "emservice" "em_version_prop"
 _APPEND_PROP_ALLOW "$SYSTEM_EXT_SEPOLICY" "hermesd" "vendor_securehw_prop"
@@ -519,7 +589,7 @@ fi
 unset ENTRIES DUPLICATES SERVICE_DUPLICATES CIL_NAME PATCHED
 unset SELINUX_DIRS VENDOR_API_LIST MAPPING_FILE
 unset SYSTEM_EXT_SEPOLICY VENDOR_SEPOLICY SYSTEM_EXT_SEAPP SYSTEM_EXT_SEAPP_RULE
-unset SYSEXT_MAP
+unset SYSEXT_MAP PLAT_MAP
 
 unset -f GET_SYSTEM_EXT GEN_COMPAT_MAPPING
 unset -f _CLEAN_UNDECLARED_MAPPING_ATTRS

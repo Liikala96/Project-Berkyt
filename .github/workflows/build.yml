@@ -134,7 +134,6 @@ jobs:
             python3-venv
             unzip
             webp
-            secilc
             wget
             zip
           )

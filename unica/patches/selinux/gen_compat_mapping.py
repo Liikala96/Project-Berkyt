@@ -23,7 +23,9 @@ def main():
 
     old = ver_tag(base_ver)
     new = ver_tag(ver)
+
     token = re.compile(r"[A-Za-z0-9_]+" + re.escape(new) + r"\b")
+    other_ver = re.compile(r"_\d{6}\b")
 
     with open(pub, encoding="utf-8", errors="replace") as f:
         declared = set(token.findall(f.read()))
@@ -47,6 +49,11 @@ def main():
     with open(base, encoding="utf-8", errors="replace") as f:
         for line in f:
             line = line.replace(old, new)
+
+            if other_ver.search(line):
+                dropped += 1
+                continue
+
             used = token.findall(line)
 
             if used and not all(item in declared for item in used):

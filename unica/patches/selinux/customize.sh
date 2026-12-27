@@ -668,7 +668,7 @@ SEPOLICY_COMPILE_CHECK()
     local f
     local -a CMD=()
 
-    SECILC="$(command -v secilc 2>/dev/null || true)"
+    SECILC="${BERKYT_SECILC:-$(command -v secilc 2>/dev/null || true)}"
 
     if [ -z "$SECILC" ]; then
         LOGW "secilc not installed; SELinux compilation check skipped"

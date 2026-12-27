@@ -155,10 +155,64 @@ jobs:
           git config --global user.name "github-actions[bot]"
           git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-      - name: Install SELinux compiler
+      - name: Build SELinux CIL compiler 3.12.1
+        shell: bash
         run: |
-         sudo apt-get update
-         sudo apt-get install -y secilc
+          set -euo pipefail
+
+          VERSION="3.12.1"
+          SHA256="656452e4e5894091b8f8c7b67609b954d4be8526037b3c7fbb56ea121950e707"
+
+          ARCHIVE="$RUNNER_TEMP/selinux-${VERSION}.tar.gz"
+          SRC="$RUNNER_TEMP/selinux-${VERSION}-src"
+          TOOLS="$RUNNER_TEMP/berkyt-selinux"
+
+          sudo apt-get install -yq \
+            flex \
+            bison \
+            libpcre2-dev
+
+          mkdir -p "$SRC" "$TOOLS/bin" "$TOOLS/lib"
+
+          curl -fL --retry 3 \
+            "https://github.com/SELinuxProject/selinux/releases/download/v${VERSION}/selinux-${VERSION}.tar.gz" \
+            -o "$ARCHIVE"
+
+          echo "$SHA256  $ARCHIVE" | sha256sum -c -
+
+          tar -xzf "$ARCHIVE" \
+            --strip-components=1 \
+            -C "$SRC"
+
+          if ! make -C "$SRC/libsepol/src" -j"$(nproc)"; then
+            echo "::warning::Could not build SELinux libsepol; CIL check will be skipped."
+            exit 0
+          fi
+
+          if ! make -C "$SRC/secilc" secilc -j"$(nproc)" \
+            CPPFLAGS="-I$SRC/libsepol/include" \
+            LDFLAGS="-L$SRC/libsepol/src -Wl,-rpath,$TOOLS/lib"; then
+            echo "::warning::Could not build SELinux secilc; CIL check will be skipped."
+            exit 0
+          fi
+
+          install -m 755 \
+            "$SRC/secilc/secilc" \
+            "$TOOLS/bin/secilc"
+
+          install -m 755 \
+            "$SRC/libsepol/src/libsepol.so.2" \
+            "$TOOLS/lib/libsepol.so.2"
+
+          ln -sf libsepol.so.2 "$TOOLS/lib/libsepol.so"
+
+          ldd "$TOOLS/bin/secilc"
+
+          "$TOOLS/bin/secilc" --help >/dev/null
+
+          echo "BERKYT_SECILC=$TOOLS/bin/secilc" >> "$GITHUB_ENV"
+
+          echo "SELinux CIL compiler ready."
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4

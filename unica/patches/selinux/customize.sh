@@ -224,6 +224,7 @@ else
 fi
 
 SELINUX_DIRS="
+$WORK_DIR/system/system/etc/selinux
 $WORK_DIR/$(GET_SYSTEM_EXT)/etc/selinux
 $WORK_DIR/product/etc/selinux
 "
@@ -680,14 +681,16 @@ SEPOLICY_COMPILE_CHECK()
         return 0
     fi
 
-    # The target platform mapping version determines the policy version
-    # used for this best-effort compatibility check.
-    POLICY_VERSION="${CIL_NAME%%.*}"
+# FlopKernel 5.4 floppy-main supports binary policy versions up to 31.
+# This is independent of the Android platform mapping version.
 
-    if ! [[ "$POLICY_VERSION" =~ ^[0-9]+$ ]]; then
-        LOGW "Invalid SELinux policy version: $CIL_NAME"
-        return 0
-    fi
+POLICY_VERSION="${BERKYT_SEPOLICY_VERS:-31}"
+
+if ! [[ "$POLICY_VERSION" =~ ^[0-9]+$ ]] || \
+        (( POLICY_VERSION < 15 || POLICY_VERSION > 31 )); then
+    LOGW "Invalid or unsupported SELinux binary policy version: $POLICY_VERSION"
+    return 0
+fi
 
     PLAT_POLICY="$WORK_DIR/system/system/etc/selinux/plat_sepolicy.cil"
     PLAT_MAPPING="$WORK_DIR/system/system/etc/selinux/mapping/$CIL_NAME.cil"

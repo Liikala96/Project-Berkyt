@@ -224,23 +224,47 @@ else
 fi
 
 # ---------------------------------------------------------
-# Audit legacy SELinux mapping attributes.
+# Audit generated legacy SELinux mapping attributes.
 # This step is diagnostic only and does not modify policy.
 # ---------------------------------------------------------
 
 LEGACY_MAPPING_AUDIT="$SRC_DIR/unica/patches/selinux/fix_legacy_mapping.py"
 
 if [ -f "$LEGACY_MAPPING_AUDIT" ]; then
-    LOG "- Auditing legacy SELinux mapping attributes"
+    if [ -n "$CIL_NAME" ] && \
+            [ -s "$WORK_DIR/system/system/etc/selinux/mapping/$CIL_NAME.cil" ]; then
+        LOG "- Auditing legacy SELinux mapping attributes"
 
-    if ! python3 "$LEGACY_MAPPING_AUDIT" \
-    "$WORK_DIR/vendor/etc/selinux/plat_pub_versioned.cil" \
-    "$WORK_DIR/system/system/etc/selinux/plat_sepolicy.cil" \
-    "$WORK_DIR/vendor/etc/selinux/vendor_sepolicy.cil" \
-    > "$WORK_DIR/legacy_mapping_audit.txt" 2>&1; then
-        LOGW "Legacy SELinux mapping audit failed"
+        LEGACY_MAPPING_ARGS=(
+        "$WORK_DIR/vendor/etc/selinux/plat_pub_versioned.cil"
+        "$WORK_DIR/system/system/etc/selinux/mapping/$CIL_NAME.cil"
+        "$WORK_DIR/system/system/etc/selinux/plat_sepolicy.cil"
+        "$WORK_DIR/vendor/etc/selinux/vendor_sepolicy.cil"
+    )
+
+        for f in \
+            "$WORK_DIR/$(GET_SYSTEM_EXT)/etc/selinux/system_ext_sepolicy.cil" \
+            "$WORK_DIR/$(GET_SYSTEM_EXT)/etc/selinux/mapping/$CIL_NAME.cil" \
+            "$WORK_DIR/$(GET_SYSTEM_EXT)/etc/selinux/mapping/$CIL_NAME.compat.cil" \
+            "$WORK_DIR/product/etc/selinux/product_sepolicy.cil" \
+            "$WORK_DIR/product/etc/selinux/mapping/$CIL_NAME.cil" \
+            "$WORK_DIR/product/etc/selinux/mapping/$CIL_NAME.compat.cil" \
+            "$WORK_DIR/system/system/etc/selinux/mapping/$CIL_NAME.compat.cil" \
+            "$WORK_DIR/odm/etc/selinux/odm_sepolicy.cil"; do
+            [ -s "$f" ] && LEGACY_MAPPING_ARGS+=("$f")
+        done
+
+        if python3 "$LEGACY_MAPPING_AUDIT" "${LEGACY_MAPPING_ARGS[@]}" \
+            > "$WORK_DIR/legacy_mapping_audit.txt" 2>&1; then
+            cat "$WORK_DIR/legacy_mapping_audit.txt"
+        else
+            LOGW "Legacy SELinux mapping audit detected an issue"
+            cat "$WORK_DIR/legacy_mapping_audit.txt"
+        fi
+
+        unset LEGACY_MAPPING_ARGS
     else
-        cat "$WORK_DIR/legacy_mapping_audit.txt"
+        LOGW "Legacy SELinux mapping audit skipped: platform mapping missing"
     fi
 else
     LOGW "Legacy mapping audit script not found"

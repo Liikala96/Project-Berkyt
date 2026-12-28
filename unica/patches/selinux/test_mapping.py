@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 
-SELINUX_DIR = Path(__file__).resolve().parents[1]
+SELINUX_DIR = Path(__file__).resolve().parent
 GENERATOR_PATH = SELINUX_DIR / "gen_compat_mapping.py"
 AUDIT_PATH = SELINUX_DIR / "fix_legacy_mapping.py"
 

@@ -1,70 +1,19 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Diagnostic audit of legacy SELinux mapping attributes."""
+"""Validate generated legacy SELinux mappings against public policy sets.
+
+This is a diagnostic check. It never edits CIL policy files.
+"""
 
 import re
 import sys
 from pathlib import Path
 
-
-ATTRIBUTES = [
-    "base_typeattr_524_30_0",
-    "base_typeattr_523_30_0",
-    "base_typeattr_443_30_0",
-    "base_typeattr_446_30_0",
-    "base_typeattr_447_30_0",
-    "base_typeattr_472_30_0",
-    "base_typeattr_514_30_0",
-    "base_typeattr_190_30_0",
-    "base_typeattr_205_30_0",
-]
-
-CHECK_TYPES = [
-    "dsms_data_file",
-    "vendor_hdm_internal_prop",
-    "vendor_hdm_restricted_prop",
-]
+TOKEN_RE = re.compile(r'"(?:\\.|[^"\\])*"|[()]|[^\s()]+')
+BASE_ATTRIBUTE_RE = re.compile(r"base_typeattr_[0-9]+_(?:[0-9]+_[0-9]+|[0-9]{6})$")
 
 
-def extract_form(text, marker, start=None):
-    """Extract one balanced CIL form."""
-    if start is None:
-        start = text.find(marker)
-
-    if start < 0:
-        return None
-
-    depth = 0
-    in_string = False
-    escaped = False
-
-    for pos in range(start, len(text)):
-        char = text[pos]
-
-        if in_string:
-            if escaped:
-                escaped = False
-            elif char == "\\":
-                escaped = True
-            elif char == '"':
-                in_string = False
-            continue
-
-        if char == '"':
-            in_string = True
-        elif char == "(":
-            depth += 1
-        elif char == ")":
-            depth -= 1
-
-            if depth == 0:
-                return text[start:pos + 1]
-
-    raise ValueError(f"Unclosed CIL expression: {marker}")
-
-
-def strip_cil_comments(text):
-    """Remove semicolon comments without changing quoted strings."""
+def strip_comments(text):
     result = []
     in_string = False
     escaped = False
@@ -79,14 +28,12 @@ def strip_cil_comments(text):
 
         if in_string:
             result.append(char)
-
             if escaped:
                 escaped = False
             elif char == "\\":
                 escaped = True
             elif char == '"':
                 in_string = False
-
             continue
 
         if char == '"':
@@ -100,421 +47,263 @@ def strip_cil_comments(text):
     return "".join(result)
 
 
-def tokenize_cil(expression):
-    """Tokenize parentheses and CIL symbols."""
-    expression = strip_cil_comments(expression)
+def parse_forms(text, source):
+    tokens = TOKEN_RE.findall(strip_comments(text))
+    position = 0
 
-    return re.findall(
-        r'"(?:\\.|[^"\\])*"|[()]|[^\s()]+',
-        expression
-    )
+    def parse_one():
+        nonlocal position
 
+        if position >= len(tokens):
+            raise ValueError(f"{source}: unexpected end of CIL")
 
-def parse_cil(tokens):
-    """Parse a CIL expression into nested Python lists."""
-    pos = 0
-
-    def parse():
-        nonlocal pos
-
-        if pos >= len(tokens):
-            raise ValueError("Unexpected end of CIL expression")
-
-        token = tokens[pos]
-        pos += 1
+        token = tokens[position]
+        position += 1
 
         if token != "(":
             if token == ")":
-                raise ValueError("Unexpected closing parenthesis")
+                raise ValueError(f"{source}: unexpected closing parenthesis")
             return token
 
-        result = []
+        form = []
+        while position < len(tokens) and tokens[position] != ")":
+            form.append(parse_one())
 
-        while pos < len(tokens) and tokens[pos] != ")":
-            result.append(parse())
+        if position >= len(tokens):
+            raise ValueError(f"{source}: unclosed CIL form")
 
-        if pos >= len(tokens):
-            raise ValueError("Unclosed CIL expression")
+        position += 1
+        return form
 
-        pos += 1
-        return result
+    forms = []
+    while position < len(tokens):
+        forms.append(parse_one())
 
-    result = parse()
-
-    if pos != len(tokens):
-        raise ValueError("Unexpected tokens after CIL expression")
-
-    return result
+    return forms
 
 
-def normalize_type(name):
-    """Remove SELinux version suffixes for comparison."""
-    return re.sub(r"_(?:[0-9]+_0|[0-9]{6})$", "", name)
+def collect_policy(paths):
+    types = set()
+    attributes = set()
+    definitions = {}
+    forms_by_path = {}
+
+    for path in paths:
+        text = Path(path).read_text(encoding="utf-8", errors="replace")
+        forms = parse_forms(text, path)
+        forms_by_path[path] = forms
+
+        for form in forms:
+            if not isinstance(form, list) or not form:
+                continue
+
+            if form[0] == "type" and len(form) >= 2:
+                types.add(form[1])
+
+            elif form[0] == "typeattribute" and len(form) >= 2:
+                attributes.add(form[1])
+
+            elif form[0] == "typeattributeset" and len(form) >= 3:
+                attributes.add(form[1])
+                definitions.setdefault(form[1], []).append(form[2])
+
+    return types, attributes, definitions, forms_by_path
 
 
-def collect_policy(text):
-    """Collect declared types and typeattributeset expressions."""
-    clean_text = strip_cil_comments(text)
+def find_not_operands(node):
+    found = []
 
-    types = set(
-        re.findall(
-            r"\(type\s+([A-Za-z0-9_.-]+)",
-            clean_text
-        )
-    )
+    if not isinstance(node, list):
+        return found
 
-    attributes = {}
+    if node and node[0] == "not":
+        if len(node) != 2:
+            raise ValueError("CIL not expression must have one operand")
+        found.append(node[1])
 
-    pattern = re.compile(
-        r"\(typeattributeset\s+([A-Za-z0-9_.-]+)\s+"
-    )
+    for child in node:
+        found.extend(find_not_operands(child))
 
-    for match in pattern.finditer(clean_text):
-        name = match.group(1)
-
-        form = extract_form(
-            clean_text,
-            match.group(0),
-            start=match.start()
-        )
-
-        if form is None:
-            continue
-
-        expression = form[len(match.group(0)):-1]
-
-        attributes[name] = parse_cil(
-            tokenize_cil(expression)
-        )
-
-    return types, attributes
+    return found
 
 
-def get_attribute_members(text, attribute):
-    """
-    Evaluate a typeattributeset expression.
+def evaluate_policy(types, attributes, definitions):
+    cache = {}
+    resolving = set()
 
-    Supported operators:
-      and, or, not, xor
+    def evaluate(node):
+        if isinstance(node, str):
+            if node in types:
+                return {node}
+            if node in attributes:
+                return resolve_attribute(node)
+            raise ValueError(f"unknown CIL type or attribute: {node}")
 
-    A plain list is interpreted as a union.
-    Returns None if the expression cannot be evaluated.
-    """
-    try:
-        universe, attributes = collect_policy(text)
+        if not node:
+            return set()
 
-        if attribute not in attributes:
-            return None
+        operator = node[0]
 
-        cache = {}
-        resolving = set()
+        if operator == "all":
+            if len(node) != 1:
+                raise ValueError("CIL all expression takes no operands")
+            return set(types)
 
-        def resolve_attribute(name):
-            if name in cache:
-                return cache[name]
-
-            if name in resolving:
-                raise ValueError(
-                    f"Circular attribute reference: {name}"
-                )
-
-            if name not in attributes:
-                raise ValueError(
-                    f"Missing attribute definition: {name}"
-                )
-
-            resolving.add(name)
-
-            try:
-                result = evaluate(attributes[name])
-                cache[name] = result
-                return result
-            finally:
-                resolving.remove(name)
-
-        def evaluate(node):
-            if isinstance(node, str):
-                if node.startswith('"'):
-                    raise ValueError(
-                        f"Unexpected string in type expression: {node}"
-                    )
-
-                if node in universe:
-                    return {node}
-
-                if node in attributes:
-                    return resolve_attribute(node)
-
-                raise ValueError(
-                    f"Unknown CIL type or attribute: {node}"
-                )
-
-            if not node:
-                return set()
-
-            operator = node[0]
+        if operator == "and":
             operands = node[1:]
-
-            if operator == "and":
-                if not operands:
-                    return set(universe)
-
-                result = evaluate(operands[0])
-
-                for operand in operands[1:]:
-                    result &= evaluate(operand)
-
-                return result
-
-            if operator == "or":
-                result = set()
-
-                for operand in operands:
-                    result |= evaluate(operand)
-
-                return result
-
-            if operator == "not":
-                if len(operands) != 1:
-                    raise ValueError(
-                        "CIL not requires exactly one operand"
-                    )
-
-                return universe - evaluate(operands[0])
-
-            if operator == "xor":
-                result = set()
-
-                for operand in operands:
-                    result ^= evaluate(operand)
-
-                return result
-
-            # A plain list represents a union of expressions.
-            result = set()
-
-            for operand in node:
-                result |= evaluate(operand)
-
+            if not operands:
+                return set(types)
+            result = evaluate(operands[0])
+            for operand in operands[1:]:
+                result &= evaluate(operand)
             return result
 
-        members = resolve_attribute(attribute)
+        if operator == "or":
+            result = set()
+            for operand in node[1:]:
+                result |= evaluate(operand)
+            return result
 
-        return {
-            normalize_type(item)
-            for item in members
-        }
+        if operator == "not":
+            if len(node) != 2:
+                raise ValueError("CIL not expression must have one operand")
+            return set(types) - evaluate(node[1])
 
-    except ValueError as error:
-        print(
-            f"WARNING: Cannot evaluate {attribute}: {error}",
-            file=sys.stderr
-        )
-        return None
+        if operator == "xor":
+            result = set()
+            for operand in node[1:]:
+                result ^= evaluate(operand)
+            return result
 
+        # A normal CIL list is a union of its members.
+        result = set()
+        for operand in node:
+            result |= evaluate(operand)
+        return result
 
-def get_mapping_expression(text, attribute):
-    marker = f"(typeattributeset {attribute} "
-    return extract_form(text, marker)
+    def resolve_attribute(name):
+        if name in cache:
+            return cache[name]
 
+        if name in resolving:
+            raise ValueError(f"circular CIL attribute reference: {name}")
 
-def compare_attributes(target, donor, attribute):
-    """Compare one attribute between two policies."""
-    target_members = get_attribute_members(target, attribute)
-    donor_members = get_attribute_members(donor, attribute)
+        resolving.add(name)
+        try:
+            result = set()
+            for expression in definitions.get(name, []):
+                result |= evaluate(expression)
+            cache[name] = result
+            return result
+        finally:
+            resolving.remove(name)
 
-    if target_members is None or donor_members is None:
-        print(
-            f"  WARNING: Incomplete comparison for {attribute}"
-        )
-        return
-
-    target_only = sorted(target_members - donor_members)
-    donor_only = sorted(donor_members - target_members)
-
-    print(
-        f"{attribute}: "
-        f"target={len(target_members)}, "
-        f"donor={len(donor_members)}"
-    )
-
-    if target_only:
-        print(
-            "  target_only="
-            + " ".join(target_only[:40])
-        )
-
-    if donor_only:
-        print(
-            "  donor_only="
-            + " ".join(donor_only[:40])
-        )
+    return evaluate, resolve_attribute
 
 
 def main():
-    if len(sys.argv) != 4:
+    if len(sys.argv) < 5:
         raise SystemExit(
-            "Usage: fix_legacy_mapping.py "
-            "<target_plat_pub_versioned.cil> "
-            "<donor_plat_sepolicy.cil> "
-            "<target_vendor_sepolicy.cil>"
+            "Usage: fix_legacy_mapping.py <plat_pub_versioned.cil> "
+            "<generated_plat_mapping.cil> <plat_sepolicy.cil> "
+            "<vendor_sepolicy.cil> [additional CIL files ...]"
         )
 
-    pub_path, platform_path, vendor_path = map(
-        Path,
-        sys.argv[1:]
-    )
+    pub_path, mapping_path, plat_path, vendor_path = sys.argv[1:5]
+    policy_paths = [plat_path, vendor_path, *sys.argv[5:]]
+    all_paths = [pub_path, mapping_path, *policy_paths]
 
-    for path in (pub_path, platform_path, vendor_path):
-        if not path.is_file():
-            raise SystemExit(f"ERROR: Missing input: {path}")
+    for path in all_paths:
+        if not Path(path).is_file():
+            raise SystemExit(f"ERROR: missing CIL input: {path}")
 
-    pub = pub_path.read_text(
-        encoding="utf-8",
-        errors="replace"
-    )
+    types, attributes, definitions, forms_by_path = collect_policy(all_paths)
+    evaluate, resolve_attribute = evaluate_policy(types, attributes, definitions)
 
-    platform = platform_path.read_text(
-        encoding="utf-8",
-        errors="replace"
-    )
+    pub_forms = forms_by_path[pub_path]
+    mapping_forms = forms_by_path[mapping_path]
 
-    vendor = vendor_path.read_text(
-        encoding="utf-8",
-        errors="replace"
-    )
+    base_definitions = {}
+    for form in pub_forms:
+        if (
+            isinstance(form, list)
+            and len(form) >= 3
+            and form[0] == "typeattributeset"
+            and BASE_ATTRIBUTE_RE.fullmatch(form[1])
+        ):
+            base_definitions[form[1]] = form[2]
 
-    print("===== SELINUX INPUTS =====")
-    print(f"Target vendor mapping: {pub_path}")
-    print(f"Donor platform:        {platform_path}")
-    print(f"Target vendor policy:  {vendor_path}")
+    mapping_paths = [mapping_path] + [
+        path for path in sys.argv[5:] if "/mapping/" in path
+    ]
+    mapping_base_attributes = set()
+    for path in mapping_paths:
+        for form in forms_by_path[path]:
+            if (
+                isinstance(form, list)
+                and len(form) >= 3
+                and form[0] == "typeattributeset"
+                and BASE_ATTRIBUTE_RE.fullmatch(form[1])
+            ):
+                mapping_base_attributes.add(form[1])
 
-    print("\n===== LEGACY MAPPING ATTRIBUTE AUDIT =====")
+    errors = []
+    print("===== SELINUX LEGACY MAPPING AUDIT =====")
+    print(f"CIL files loaded: {len(all_paths)}")
+    print(f"Mapping files checked: {len(mapping_paths)}")
+    print(f"Declared types: {len(types)}")
+    print(f"Declared attributes: {len(attributes)}")
+    print(f"Explicit base_typeattr expressions: {len(base_definitions)}")
 
-    for attribute in ATTRIBUTES:
-        expression = get_mapping_expression(
-            pub,
-            attribute
-        )
-
-        print(f"\n===== {attribute} =====")
-
-        if expression is None:
-            print("NOT FOUND")
-            continue
-
-        print("EXPRESSION:")
-        print(expression)
-
-        symbols = sorted(
-            set(
-                re.findall(
-                    r"[A-Za-z][A-Za-z0-9_.-]*",
-                    expression
-                )
+    if mapping_base_attributes:
+        for name in sorted(mapping_base_attributes):
+            errors.append(
+                f"Unsafe generated mapping entry for {name}; "
+                "the public policy defines its own restricted expression"
             )
-            - {
-                "typeattributeset",
-                attribute,
-                "and",
-                "or",
-                "not",
-                "xor",
-            }
-        )
+    else:
+        print("PASS: generated mapping contains no base_typeattr aliases")
 
-        print("\nREFERENCED ATTRIBUTES:")
-
-        for symbol in symbols:
-            target = get_attribute_members(
-                vendor,
-                symbol
-            )
-
-            donor = get_attribute_members(
-                platform,
-                symbol
-            )
-
-            if target is None and donor is None:
-                continue
-
-            if target is None:
-                print(
-                    f"{symbol}: target_vendor=UNRESOLVED, "
-                    f"donor_platform="
-                    f"{len(donor) if donor is not None else 'UNRESOLVED'}"
-                )
-                continue
-
-            if donor is None:
-                print(
-                    f"{symbol}: target_vendor={len(target)}, "
-                    "donor_platform=UNRESOLVED"
-                )
-                continue
-
-            print(
-                f"{symbol}: "
-                f"target_vendor={len(target)}, "
-                f"donor_platform={len(donor)}"
-            )
-
-            for type_name in CHECK_TYPES:
-                if type_name in target or type_name in donor:
-                    print(
-                        f"  {type_name}: "
-                        f"target={type_name in target}, "
-                        f"donor={type_name in donor}"
+    for name, expression in sorted(base_definitions.items()):
+        try:
+            members = resolve_attribute(name)
+            for excluded_expression in find_not_operands(expression):
+                excluded = evaluate(excluded_expression)
+                overlap = sorted(members & excluded)
+                if overlap:
+                    errors.append(
+                        f"{name}: restricted set overlaps its NOT operand: "
+                        + " ".join(overlap[:20])
                     )
 
-            target_only = sorted(target - donor)
-            donor_only = sorted(donor - target)
+            if name == "base_typeattr_479_30_0":
+                forbidden = members & {"dumpstate", "init"}
+                if forbidden:
+                    errors.append(
+                        f"{name}: dumpstate/init unexpectedly included: "
+                        + " ".join(sorted(forbidden))
+                    )
 
-            if target_only:
-                print(
-                    "  target_only="
-                    + " ".join(target_only[:40])
+            if name == "base_typeattr_524_30_0" and "dsms_data_file" in members:
+                errors.append(
+                    f"{name}: dsms_data_file unexpectedly included"
                 )
 
-            if donor_only:
-                print(
-                    "  donor_only="
-                    + " ".join(donor_only[:40])
-                )
+        except ValueError as error:
+            errors.append(f"{name}: could not evaluate expression: {error}")
 
-    print("\n===== DIRECT ATTRIBUTE MEMBERSHIP =====")
+    if errors:
+        print("\nFAIL: %d SELinux mapping issue(s) detected" % len(errors))
+        for error in errors[:100]:
+            print("ERROR: " + error)
+        if len(errors) > 100:
+            print("... %d additional issue(s) omitted" % (len(errors) - 100))
+        return 1
 
-    direct_attributes = [
-        "file_type",
-        "core_data_file_type",
-        "vendor_file_type",
-        "exec_type",
-        "system_file_type",
-        "data_file_type",
-        "fs_type",
-        "netdomain",
-        "service_manager_type",
-        "appdomain",
-        "contextmount_type",
-    ]
-
-    for attribute in direct_attributes:
-        print(f"\n[{attribute}]")
-
-        compare_attributes(
-            vendor,
-            platform,
-            attribute
-        )
-
-    print(
-        "\nNOTE: Diagnostic only. "
-        "No SELinux policy is modified. "
-        "This evaluator supports common set expressions "
-        "but does not emulate secilc."
-    )
+    print("PASS: all explicit base_typeattr expressions resolve safely")
+    print("PASS: no restricted base attribute includes its excluded types")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

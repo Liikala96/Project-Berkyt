@@ -223,6 +223,29 @@ else
     LOGW "Target vendor plat_pub_versioned.cil or mapping version missing; skipping compatibility mapping generation"
 fi
 
+# ---------------------------------------------------------
+# Audit legacy SELinux mapping attributes.
+# This step is diagnostic only and does not modify policy.
+# ---------------------------------------------------------
+
+LEGACY_MAPPING_AUDIT="$SRC_DIR/unica/patches/selinux/fix_legacy_mapping.py"
+
+if [ -f "$LEGACY_MAPPING_AUDIT" ]; then
+    LOG "- Auditing legacy SELinux mapping attributes"
+
+    if ! python3 "$LEGACY_MAPPING_AUDIT" \
+        "$WORK_DIR/vendor/etc/selinux/plat_pub_versioned.cil" \
+        "$WORK_DIR/system/system/etc/selinux/plat_sepolicy.cil" \
+        > "$WORK_DIR/legacy_mapping_audit.txt" 2>&1; then
+
+        LOGW "Legacy SELinux mapping audit failed"
+    else
+        cat "$WORK_DIR/legacy_mapping_audit.txt"
+    fi
+else
+    LOGW "Legacy mapping audit script not found"
+fi
+
 SELINUX_DIRS="
 $WORK_DIR/system/system/etc/selinux
 $WORK_DIR/$(GET_SYSTEM_EXT)/etc/selinux

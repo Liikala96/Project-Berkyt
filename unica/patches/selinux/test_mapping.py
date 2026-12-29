@@ -16,8 +16,7 @@ spec.loader.exec_module(generator)
 
 
 class GeneratorTests(unittest.TestCase):
-    def
-test_synthetic_base_attribute_is_not_auto_mapped(self):
+    def test_synthetic_base_attribute_is_not_auto_mapped(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             base = root / "31.0.cil"
@@ -54,8 +53,8 @@ test_synthetic_base_attribute_is_not_auto_mapped(self):
             )
             self.assertEqual(stats["skipped_internal"], 1)
             self.assertEqual(stats["added"], 1)
-             def 
-        test_hyphenated_identifier_is_auto_mapped(self):
+
+    def test_hyphenated_identifier_is_auto_mapped(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             base = root / "31.0.cil"
@@ -84,8 +83,8 @@ test_synthetic_base_attribute_is_not_auto_mapped(self):
             )
             self.assertEqual(stats["added"], 1)
             self.assertEqual(stats["unmapped"], [])
-            def 
-        test_hyphenated_identifier_does_not_match_partial_name(self):
+
+    def test_hyphenated_identifier_does_not_match_partial_name(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             base = root / "31.0.cil"

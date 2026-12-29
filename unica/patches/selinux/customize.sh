@@ -75,25 +75,18 @@ if [ -z "$CIL_NAME" ]; then
 fi
 
 # ---------------------------------------------------------
-# Prefer target firmware original PLAT mappings.
-# Generate mappings only when target mappings are missing.
+# Do not import the target firmware's original PLAT mapping.
+#
+# The target mapping belongs to the S21 platform policy.
+# The active system policy comes from the S24+ donor.
+# Importing the target mapping would introduce references
+# to platform types that do not exist in the donor policy.
+#
+# GEN_COMPAT_MAPPING below generates the vendor API mapping
+# from the donor platform mapping instead.
 # ---------------------------------------------------------
 
-PLAT_MAP="$WORK_DIR/system/system/etc/selinux/mapping"
-
-for f in "$CIL_NAME.cil" "$CIL_NAME.compat.cil"; do
-    [ -n "$CIL_NAME" ] || continue
-    [ -f "$PLAT_MAP/$f" ] && continue
-
-    if ADD_TO_WORK_DIR "$TARGET_FIRMWARE" system \
-        "etc/selinux/mapping/$f" \
-        0 0 644 "u:object_r:system_file:s0" 2>/dev/null; then
-        LOG "- Using $f (plat) from target firmware"
-        PATCHED=true
-    else
-        LOGW "Target firmware plat mapping not available: $f"
-    fi
-done
+LOG "- Using donor-compatible PLAT mapping generation"
 
 # ---------------------------------------------------------
 # Prefer target firmware original SYSTEM_EXT mappings.

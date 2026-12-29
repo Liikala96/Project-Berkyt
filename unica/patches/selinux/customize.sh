@@ -776,15 +776,16 @@ fi
     COMPILE_LOG="${TMP_POLICY}.log"
 
     CMD=(
-        "$SECILC"
-        -m
-        -M true
-        -G
-        -c "$POLICY_VERSION"
-        -o "$TMP_POLICY"
-        -f /dev/null
-        "$PLAT_POLICY"
-        "$PLAT_MAPPING"
+    "$SECILC"
+    -m
+    -M true
+    -G
+    -N
+    -c "$POLICY_VERSION"
+    -o "$TMP_POLICY"
+    -f /dev/null
+    "$PLAT_POLICY"
+    "$PLAT_MAPPING"
     )
 
     # Optional platform compatibility mapping.

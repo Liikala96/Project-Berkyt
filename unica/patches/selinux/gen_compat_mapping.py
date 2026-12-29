@@ -32,7 +32,7 @@ def generate_mapping(base, output, base_version, vendor_version, pub, platform):
     new = ver_tag(vendor_version)
 
     token = re.compile(r"[A-Za-z0-9_-]+" + re.escape(new) + r"\b")
-other_version = re.compile(r"_\d{6}\b")
+    other_version = re.compile(r"_\d{6}\b")
 
     pub_text = Path(pub).read_text(encoding="utf-8", errors="replace")
     declared = set(token.findall(pub_text))

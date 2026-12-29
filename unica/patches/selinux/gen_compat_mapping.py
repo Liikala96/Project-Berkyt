@@ -31,8 +31,8 @@ def generate_mapping(base, output, base_version, vendor_version, pub, platform):
     old = ver_tag(base_version)
     new = ver_tag(vendor_version)
 
-    token = re.compile(r"[A-Za-z0-9_]+" + re.escape(new) + r"\b")
-    other_version = re.compile(r"_\d{6}\b")
+    token = re.compile(r"[A-Za-z0-9_-]+" + re.escape(new) + r"\b")
+other_version = re.compile(r"_\d{6}\b")
 
     pub_text = Path(pub).read_text(encoding="utf-8", errors="replace")
     declared = set(token.findall(pub_text))
@@ -50,7 +50,7 @@ def generate_mapping(base, output, base_version, vendor_version, pub, platform):
         text = Path(path).read_text(encoding="utf-8", errors="replace")
         platform_types.update(
             re.findall(
-                r"^\((?:type|typeattribute) ([A-Za-z0-9_]+)\)",
+                r"^\((?:type|typeattribute) ([A-Za-z0-9_-]+)\)",
                 text,
                 re.M,
             )
@@ -76,7 +76,7 @@ def generate_mapping(base, output, base_version, vendor_version, pub, platform):
             kept.append(line if line.endswith("\n") else line + "\n")
 
             match = re.match(
-                r"\s*\(typeattributeset ([A-Za-z0-9_]+)",
+                r"\s*\(typeattributeset ([A-Za-z0-9_-]+)",
                 line,
             )
             if match:

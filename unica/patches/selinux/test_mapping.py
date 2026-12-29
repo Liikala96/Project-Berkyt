@@ -53,6 +53,64 @@ class GeneratorTests(unittest.TestCase):
             )
             self.assertEqual(stats["skipped_internal"], 1)
             self.assertEqual(stats["added"], 1)
+                def test_hyphenated_identifier_is_auto_mapped(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            base = root / "31.0.cil"
+            pub = root / "plat_pub_versioned.cil"
+            platform = root / "plat_sepolicy.cil"
+            output = root / "30.0.cil"
+
+            base.write_text("", encoding="utf-8")
+            pub.write_text(
+                "(typeattribute sec-ril_30_0)\n",
+                encoding="utf-8",
+            )
+            platform.write_text(
+                "(typeattribute sec-ril)\n",
+                encoding="utf-8",
+            )
+
+            stats = generator.generate_mapping(
+                base, output, "31.0", "30.0", pub, [platform]
+            )
+            result = output.read_text(encoding="utf-8")
+
+            self.assertIn(
+                "(typeattributeset sec-ril_30_0 (sec-ril))",
+                result,
+            )
+            self.assertEqual(stats["added"], 1)
+            self.assertEqual(stats["unmapped"], [])
+                def test_hyphenated_identifier_does_not_match_partial_name(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            base = root / "31.0.cil"
+            pub = root / "plat_pub_versioned.cil"
+            platform = root / "plat_sepolicy.cil"
+            output = root / "30.0.cil"
+
+            base.write_text("", encoding="utf-8")
+            pub.write_text(
+                "(typeattribute DMM-daemon_30_0)\n",
+                encoding="utf-8",
+            )
+            platform.write_text(
+                "(typeattribute daemon)\n",
+                encoding="utf-8",
+            )
+
+            stats = generator.generate_mapping(
+                base, output, "31.0", "30.0", pub, [platform]
+            )
+            result = output.read_text(encoding="utf-8")
+
+            self.assertNotIn(
+                "(typeattributeset DMM-daemon_30_0 (daemon))",
+                result,
+            )
+            self.assertEqual(stats["added"], 0)
+            self.assertIn("DMM-daemon_30_0", stats["unmapped"])
 
 
 class AuditTests(unittest.TestCase):

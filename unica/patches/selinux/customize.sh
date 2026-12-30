@@ -778,7 +778,6 @@ fi
     -m
     -M true
     -G
-    -N
     -c "$POLICY_VERSION"
     -o "$TMP_POLICY"
     -f /dev/null

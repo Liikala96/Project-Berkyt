@@ -180,41 +180,72 @@ GEN_COMPAT_MAPPING()
             "$DIR/$BASE.compat.cil" \
             "$DIR/$CIL_NAME.compat.cil" \
             "$BASE" \
-            "$CIL_NAME" \
-            "$WORK_DIR/vendor/etc/selinux/plat_pub_versioned.cil"; then
-            PATCHED=true
-        else
-            LOGW "Failed to generate $CIL_NAME.compat.cil in ${DIR#"$WORK_DIR"/}"
-        fi
+
+# ---------------------------------------------------------
+# Validate exact-version SELinux mappings.
+#
+# Never synthesize an older vendor API mapping from a newer
+# donor mapping. Missing mappings are fatal.
+# ---------------------------------------------------------
+
+GEN_COMPAT_MAPPING()
+{
+    local DIR="$1"
+    local LABEL="$2"
+    local MAPPING
+    local COMPAT
+
+    if [ -z "$CIL_NAME" ]; then
+        LOGW "SELinux vendor API version is unknown"
+        return 1
     fi
 
-    REL="${DIR#"$WORK_DIR"/}"
-    PARTITION="${REL%%/*}"
-    REL="${REL#*/}"
+    if [ ! -d "$DIR" ]; then
+        LOGW "SELinux mapping directory missing: ${DIR#$WORK_DIR/}"
+        return 1
+    fi
 
-    for f in "$CIL_NAME.cil" "$CIL_NAME.compat.cil"; do
-        [ -f "$DIR/$f" ] || continue
+    MAPPING="$DIR/$CIL_NAME.cil"
+    COMPAT="$DIR/$CIL_NAME.compat.cil"
 
-        if ! SET_METADATA "$PARTITION" "$REL/$f" 0 0 644 \
-            "u:object_r:system_file:s0"; then
-            LOGW "Failed to set metadata for ${DIR#"$WORK_DIR"/}/$f"
-        fi
-    done
+    if [ ! -s "$MAPPING" ]; then
+        LOGW "Required exact-version $LABEL mapping missing: ${MAPPING#$WORK_DIR/}"
+        LOGW "Refusing unsafe cross-version mapping generation"
+        return 1
+    fi
 
+    if ! grep -qE '^[[:space:]]*\(typeattributeset[[:space:]]' "$MAPPING"; then
+        LOGW "SELinux mapping contains no typeattributeset entries: ${MAPPING#$WORK_DIR/}"
+        return 1
+    fi
+
+    if [ -e "$COMPAT" ] && [ ! -s "$COMPAT" ]; then
+        LOGW "SELinux compatibility mapping is empty: ${COMPAT#$WORK_DIR/}"
+        return 1
+    fi
+
+    LOG "- Validated exact-version $LABEL mapping: $CIL_NAME"
     return 0
 }
 
-if [ -n "$CIL_NAME" ] && \
-        [ -f "$WORK_DIR/vendor/etc/selinux/plat_pub_versioned.cil" ]; then
-
-    GEN_COMPAT_MAPPING \
-        "$WORK_DIR/system/system/etc/selinux/mapping" true
-
-    GEN_COMPAT_MAPPING \
-        "$WORK_DIR/$(GET_SYSTEM_EXT)/etc/selinux/mapping" false
-else
-    LOGW "Target vendor plat_pub_versioned.cil or mapping version missing; skipping compatibility mapping generation"
+if [ -z "$CIL_NAME" ] || \
+        [ ! -s "$WORK_DIR/vendor/etc/selinux/plat_pub_versioned.cil" ]; then
+    LOGW "Target vendor public SELinux policy or API version missing"
+    exit 1
 fi
+
+GEN_COMPAT_MAPPING \
+    "$WORK_DIR/system/system/etc/selinux/mapping" "platform" || {
+        LOGW "Fatal: platform SELinux mapping validation failed"
+        exit 1
+    }
+
+GEN_COMPAT_MAPPING \
+    "$WORK_DIR/$(GET_SYSTEM_EXT)/etc/selinux/mapping" "system_ext" || {
+        LOGW "Fatal: system_ext SELinux mapping validation failed"
+        exit 1
+    }
+
 
 # ---------------------------------------------------------
 # Audit generated legacy SELinux mapping attributes.
